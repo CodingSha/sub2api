@@ -144,10 +144,11 @@ def payload(client, name, instructions, data, schema):
     if size(data) > MAX_REQUEST_BYTES:
         raise Paused('needs_review', '完整说明来源已超过请求硬上限，未截断或发送')
     from review_schema import compact
-    return dict(model=client.config.model, instructions=instructions,
+    from model_config import fixed_reasoning_payload
+    return fixed_reasoning_payload(dict(model=client.config.model, instructions=instructions,
         input=json.dumps(data, ensure_ascii=False, separators=(',', ':')), stream=True, store=False,
         max_output_tokens=8000, text=dict(format=dict(type='json_schema', name=name, strict=True, schema=compact(schema))),
-        metadata=dict(purpose=name, runtime=VERSION))
+        metadata=dict(purpose=name, runtime=VERSION)))
 
 
 def call(client, value, path):

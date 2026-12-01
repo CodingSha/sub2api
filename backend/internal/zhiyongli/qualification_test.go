@@ -32,7 +32,7 @@ func TestQualifiedRealBundle(t *testing.T) {
 		if err = r.Validate(); err != nil {
 			t.Fatal("重验", err)
 		}
-		t.Log(r.UserEmail, r.PeriodStart, r.ScoreStatus, r.Eligibility.ValidWeeks, r.Score)
+		t.Log(r.UserEmail, r.PeriodStart, r.ScoreStatus, r.Score)
 	}
 }
 

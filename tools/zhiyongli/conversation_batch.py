@@ -94,7 +94,7 @@ def main():
     held=json.loads(args.held_results.read_text()) if args.held_results else []
     def client(folder):
         current=JobClient(config,folder,args.request_limit,args.request_limit,flow=flow,state_root=args.state)
-        current.reasoning_effort='high' if args.period=='week' else 'medium';current.temperature=0
+        current.reasoning_effort='high';current.temperature=0
         return current
     daily_index={}
     if args.daily_reports:

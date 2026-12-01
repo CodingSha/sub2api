@@ -17,7 +17,7 @@ docs/*
 !docs/legal/
 docs/legal/*
 !docs/legal/*.md
-!docs/ZHIYONGLI_SCORING_RULES_V1*.md
+!docs/ZHIYONGLI_SCORING_RULES_*.md
 
 # 研究目录只保留运行时评分程序及等级合同，不传输原始材料和分析附件。
 research/*

@@ -24,7 +24,7 @@ GRANT UPDATE (state,phase,completed_units,total_units,message,updated_at) ON zhi
 GRANT SELECT (id,email,deleted_at) ON users TO zhiyongli_source;
 GRANT SELECT (user_id) ON audit_whitelist_users TO zhiyongli_source;
 GRANT SELECT (id,request_id,session_id,request_count,user_id,api_key_id,platform,endpoint,method,model,status_code,
-  request_body,response_body,request_truncated,response_truncated,created_at,updated_at) ON llm_audit_logs TO zhiyongli_source;
+  request_body,response_body,request_truncated,response_truncated,created_at,updated_at,user_agent) ON llm_audit_logs TO zhiyongli_source;
 ALTER ROLE zhiyongli_source SET default_transaction_read_only=on;
 -- 仅约束评审角色的新连接，不改变主应用会话或全库默认值。
 ALTER ROLE zhiyongli_source CONNECTION LIMIT 2;

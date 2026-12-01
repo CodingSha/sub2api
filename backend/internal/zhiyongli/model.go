@@ -2,6 +2,8 @@
 package zhiyongli
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
@@ -17,6 +19,8 @@ const RulesVersion = "1.6"
 const ReviewPolicyVersion = "contextual-review-20261109.1"
 const QualifiedMonthVersion = "pmje-month-rollup-20261106.025"
 const AssessmentVersion = "scope-disclosure-20261106.1"
+const ProcessReportVersion = "zhiyongli-process-report-20261128.2"
+const ProcessReportLegacyVersion = "zhiyongli-process-report-20261127.1"
 
 var ErrNotFound = errors.New("报告不存在")
 var ErrConflict = errors.New("候选版本已过期，请刷新后检查最新结果")
@@ -101,6 +105,8 @@ type Assessment struct {
 	Issues          []SourceIssue `json:"issues"`
 }
 type Result struct {
+	// ProcessReport 保存新流程的完整阅读合同。它与旧评分字段并存，便于灰度接入并保留旧报告兼容性。
+	ProcessReport   json.RawMessage  `json:"process_report,omitempty"`
 	DailyReview     *DailyReview     `json:"daily_review,omitempty"`
 	WeeklyReview    *WeeklyReview    `json:"weekly_review,omitempty"`
 	UserEmail       string           `json:"user_email"`
@@ -293,6 +299,9 @@ func (r *Result) Validate() error {
 	}
 	if err := validateJSONBText(r); err != nil {
 		return err
+	}
+	if len(bytes.TrimSpace(r.ProcessReport)) > 0 && !bytes.Equal(bytes.TrimSpace(r.ProcessReport), []byte("null")) {
+		return r.validateProcessReport()
 	}
 	if err := r.validateTaskReview(); err != nil {
 		return err
@@ -741,6 +750,84 @@ func (r *Result) Validate() error {
 		}
 	}
 	return r.validateSampleInitial()
+}
+
+// validateProcessReport 保留历史草稿兼容；正式报告另行核验摘要和独立复算。
+func (r *Result) validateProcessReport() error {
+	if strings.TrimSpace(r.UserEmail) == "" || len(r.UserEmail) > 320 || !hashValid(r.SourceDigest) {
+		return invalid("新流程报告缺少明确的账户邮箱或来源哈希")
+	}
+	if len(r.ProcessReport) > 8<<20 || !json.Valid(r.ProcessReport) || credentialPattern.Match(r.ProcessReport) {
+		return invalid("新流程报告无效、过大或含未脱敏凭证")
+	}
+	var report map[string]json.RawMessage
+	if err := json.Unmarshal(r.ProcessReport, &report); err != nil {
+		return invalid("新流程报告必须是JSON对象")
+	}
+	required := []string{"version", "status", "model", "period", "summary", "calculation", "rule", "items", "tasks", "citations", "coverage", "source", "sha256"}
+	for _, key := range required {
+		if _, ok := report[key]; !ok {
+			return invalid("新流程报告缺少字段：" + key)
+		}
+	}
+	var version, status, model, summary, sha string
+	if err := json.Unmarshal(report["version"], &version); err != nil || version != ProcessReportVersion && version != ProcessReportLegacyVersion && version != FormalProcessReportVersion {
+		return invalid("新流程报告版本未登记")
+	}
+	if err := json.Unmarshal(report["status"], &status); err != nil || (status != "research_candidate" && status != "approved" && status != "validated") {
+		return invalid("新流程报告状态无效")
+	}
+	if err := json.Unmarshal(report["model"], &model); err != nil || model != "deepseek-v4.1-flash-local" {
+		return invalid("新流程报告模型不符合固定合同")
+	}
+	if err := json.Unmarshal(report["summary"], &summary); err != nil || strings.TrimSpace(summary) == "" || len(summary) > 20000 {
+		return invalid("新流程报告缺少可读结论")
+	}
+	if err := json.Unmarshal(report["sha256"], &sha); err != nil || !hashValid(sha) {
+		return invalid("新流程报告校验摘要无效")
+	}
+	var period struct {
+		Start          string `json:"start"`
+		End            string `json:"end"`
+		ScopeKind      string `json:"scope_kind"`
+		TimestampBasis string `json:"timestamp_basis"`
+	}
+	if err := json.Unmarshal(report["period"], &period); err != nil || len(period.Start) < 10 || len(period.End) < 10 || period.Start[:10] != r.PeriodStart || period.End[:10] != r.PeriodEnd || (period.ScopeKind != "study_batch" && !(version == FormalProcessReportVersion && period.ScopeKind == "production_period")) || period.TimestampBasis != "audit_capture" {
+		return invalid("新流程报告周期范围与结果包不一致")
+	}
+	if r.PeriodType != "week" && r.PeriodType != "month" {
+		return invalid("新流程报告只支持周或月周期")
+	}
+	var calculation struct {
+		Status     string            `json:"status"`
+		Score      *string           `json:"score"`
+		Rating     *string           `json:"rating"`
+		Dimensions []json.RawMessage `json:"dimensions"`
+	}
+	if err := json.Unmarshal(report["calculation"], &calculation); err != nil || (calculation.Status != "scored" && calculation.Status != "observation_only" && calculation.Status != "data_pending") || len(calculation.Dimensions) != 4 {
+		return invalid("新流程报告算分状态或四维结构无效")
+	}
+	if calculation.Status == "scored" && calculation.Score == nil {
+		return invalid("已出总分的新流程报告缺少总分")
+	}
+	if calculation.Status != "scored" && (calculation.Score != nil || calculation.Rating != nil) {
+		return invalid("未出总分的新流程报告不能携带总分或评级")
+	}
+	var items, tasks []json.RawMessage
+	if err := json.Unmarshal(report["items"], &items); err != nil || len(items) == 0 || len(items) > 12 {
+		return invalid("新流程报告分项数量无效")
+	}
+	if err := json.Unmarshal(report["tasks"], &tasks); err != nil || tasks == nil || len(tasks) > 100 || (calculation.Status == "scored" && len(tasks) == 0) {
+		return invalid("新流程报告任务数量无效")
+	}
+	var citations map[string]json.RawMessage
+	if err := json.Unmarshal(report["citations"], &citations); err != nil || citations == nil {
+		return invalid("新流程报告引文索引无效")
+	}
+	if version == FormalProcessReportVersion {
+		return r.validateFormalProcess(report)
+	}
+	return nil
 }
 
 // 日期字段代表北京时间零点，历史与转发材料不充当本期本人表现。

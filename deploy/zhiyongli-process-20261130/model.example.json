@@ -1,0 +1,6 @@
+{
+  "base_url": "https://ai.apsatcom.com",
+  "model": "deepseek-v4.1-flash-local",
+  "api_key_file": "/run/zhiyongli/model.key",
+  "timeout_seconds": 600
+}

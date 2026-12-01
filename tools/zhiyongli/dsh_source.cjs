@@ -35,7 +35,16 @@ exports.apply = async ctx => {
     // 请求发出前记录；崩溃后的计数不归零，不在插件里重试。
     append(requests, {at: Date.now(), turn: event.turn, step: event.step, model: config.model});
     if (jobJournal) append(jobJournal, {at: Date.now(), directory, turn: event.turn, step: event.step});
-    return {...config, maxTokens: 24000};
+    return {...config, reasoningEffort: 'high', maxTokens: 24000};
+  });
+  ctx.on('llm/stream', async function* (options, next) {
+    if (options.provider !== 'zhiyongli' || options.model !== manifest.model) {
+      throw new Error('ZHIYONGLI_MODEL_DRIFT');
+    }
+    if (options.reasoningEffort !== 'high') {
+      throw new Error(`ZHIYONGLI_REASONING_DRIFT:${options.reasoningEffort || '空白'}`);
+    }
+    for await (const chunk of next()) yield chunk;
   });
   ctx.tools.register(defineTool({
     name: 'read_assessment_asset',

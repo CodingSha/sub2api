@@ -6,10 +6,26 @@ import unittest
 from unittest.mock import patch
 import urllib.request
 
-from model_config import MODEL, ModelConfig, ModelError, NoRedirect, response_text
+from model_config import MODEL, ModelConfig, ModelError, NoRedirect, effective_reasoning_effort, response_text
 
 
 class ModelConfigTests(unittest.TestCase):
+    def test_worker_overrides_explicit_lower_effort_at_send_boundary(self):
+        from runtime import CompanyClient
+        client=CompanyClient(ModelConfig('https://ai.apsatcom.com',self.key))
+        client.reasoning_effort='low'
+        payload=dict(model=MODEL,input='仅校验发出参数',reasoning=dict(effort='medium',summary='auto'))
+        with patch.object(client,'_transmit',return_value={}) as send:
+            client._call(payload,self.root/'high.receipt.json')
+        sent=json.loads(send.call_args.args[2])
+        self.assertEqual(dict(effort='high',summary='auto'),sent['reasoning'])
+        self.assertEqual('medium',payload['reasoning']['effort'])
+
+    def test_fixed_local_model_always_uses_high_reasoning(self):
+        self.assertEqual('high', effective_reasoning_effort(MODEL))
+        self.assertEqual('high', effective_reasoning_effort(MODEL, 'low'))
+        self.assertEqual('medium', effective_reasoning_effort('comparison-model', 'medium'))
+
     def test_completed_envelope_without_text_is_execution_failure(self):
         # 真实服务曾返回 completed 和用量，但 output_text 连 text 字段都没有。
         for content in ({'type':'output_text'}, {'type':'output_text','text':None},

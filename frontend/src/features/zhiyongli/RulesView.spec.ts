@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { reactive } from 'vue'
 import RulesView from './RulesView.vue'
+import processRules from '../../../../docs/ZHIYONGLI_SCORING_RULES_PROCESS_20261130.md?raw'
 import rules16 from '../../../../docs/ZHIYONGLI_SCORING_RULES_V1_6.md?raw'
 import dailyRules from '../../../../docs/ZHIYONGLI_SCORING_RULES_V1_6_DAILY.md?raw'
 import weeklyRules from '../../../../docs/ZHIYONGLI_SCORING_RULES_V1_6_WEEKLY_20261122.md?raw'
@@ -26,20 +27,20 @@ afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks() })
 describe('版本化评分规则', () => {
   it('默认显示当前规则，章节与下载均对应同一正文', async () => {
     const wrapper = page()
-    expect(wrapper.text()).toContain('当前规则 · v1.6')
-    expect(wrapper.text()).toContain('不设识别出几个任务才能评分的门槛')
+    expect(wrapper.text()).toContain('当前规则 · v2.1')
+    expect(wrapper.text()).toContain('四个维度均有可评依据才形成综合分')
     const nav = wrapper.get('nav[aria-label="规则章节"]')
     for (const link of nav.findAll('a')) {
       expect(wrapper.find(link.attributes('href')).exists()).toBe(true)
     }
     const download = wrapper.get('a[download]')
-    expect(download.attributes('download')).toBe('智用力评分规则-v1.6.md')
+    expect(download.attributes('download')).toBe('智用力评分规则-v2.1.md')
     const text = await new Promise<string>((resolve) => {
       const reader = new FileReader()
       reader.onload = () => resolve(String(reader.result))
       reader.readAsText(downloaded)
     })
-    expect(text).toBe(weeklyRules + '\n\n' + rules16)
+    expect(text).toBe(processRules)
     wrapper.unmount()
     expect(revokeUrl).toHaveBeenCalled()
   })
@@ -48,7 +49,7 @@ describe('版本化评分规则', () => {
     route.query = { version: '1.4' }
     const wrapper = page()
     expect(wrapper.text()).toContain('历史规则 · v1.4')
-    expect(wrapper.text()).toContain('查看当前规则 v1.6')
+    expect(wrapper.text()).toContain('查看当前规则 v2.1')
     expect(wrapper.get('a[download]').attributes('download')).toContain('v1.4')
     route.query = { version: '1.5' }
     await flushPromises()

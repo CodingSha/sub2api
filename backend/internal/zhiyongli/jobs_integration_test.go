@@ -87,7 +87,7 @@ func TestConcurrentJobStartReusesSameJob(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			js, e := s.StartJobs(ctx, StartJobs{[]int64{2}, "week", "2026-09-07"}, 1)
+			js, e := s.StartJobs(ctx, StartJobs{UserIDs: []int64{2}, PeriodType: "week", PeriodStart: "2026-09-07"}, 1)
 			errs <- e
 			if e == nil {
 				ids <- js[0].ID

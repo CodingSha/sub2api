@@ -63,6 +63,7 @@ class JobClient(CompanyClient):
         from goal_capacity import preflight
         return preflight(self,base,groups,root,receive)
     def _call(self,payload,receipt,*,before_send=None):
+        payload=self.request_payload(payload)
         from disk_guard import require_space
         require_space(self.root)
         if not receipt.exists():self.budget.check(receipt)
@@ -96,7 +97,9 @@ def import_path(job_id, draft_only):
 
 
 def draft_import_for(job, sender):
-    return job.get('recheck_report_id') is not None or getattr(sender,'draft_only',False) is True
+    # 日复评保留人工发布；周/月周期复评按业务类型使用正式接入，不依赖规则版本例外。
+    day_recheck=job.get('recheck_report_id') is not None and job['period_type']=='day'
+    return day_recheck or getattr(sender,'draft_only',False) is True
 
 
 def importer(base_url,key_file,*,draft_only=False):
@@ -450,7 +453,8 @@ def main():
     parser.add_argument('--backend-url',default='http://127.0.0.1:8080')
     parser.add_argument('--once',action='store_true')
     parser.add_argument('--company-api',action='store_true',help='显式启用已授权模型接入；无此参数仅检查配置')
-    parser.add_argument('--executor',choices=['api','dsh'],default='api',help='DSH同样调用模型API，须提供独立运行时配置')
+    parser.add_argument('--executor',choices=['api','dsh','pi'],default='api',help='新周期评审使用Pi；旧执行器仅保留历史兼容')
+    parser.add_argument('--pi-runtime',type=Path,default=Path('/opt/pi'))
     parser.add_argument('--healthcheck',action='store_true',help='仅核对Worker进程心跳，不发模型请求')
     parser.add_argument('--max-requests-per-job',type=int,default=100,help='含已有回执的每任务请求预算，达到后暂停，不删除来源')
     parser.add_argument('--new-requests-per-turn',type=int,default=1,help='API执行器每轮最多新请求数；完成阶段落盘后公平轮转，不是全任务预算')
@@ -475,6 +479,15 @@ def main():
         parser.error('必须显式排除评审专用API Key ID')
     from personal_scope import excluded_api_key_ids
     args.exclude_api_key_id=excluded_api_key_ids(args.exclude_api_key_id)
+    if args.executor=='pi':
+        import sys
+        sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
+        from tools.zhiyongli.rebuild.production_worker import run as run_pi
+        run_pi(args,private_value=private_value,
+            send=importer(args.backend_url,os.environ['ZHIYONGLI_WORKER_KEY_FILE']),
+            schedule=lambda:schedule_request(args.backend_url,os.environ['ZHIYONGLI_WORKER_KEY_FILE']),
+            import_candidate=import_candidate)
+        return
     if args.max_requests_per_job<1:parser.error('任务请求预算必须为正整数')
     if not 1<=args.new_requests_per_turn<=20:parser.error('每轮新请求数须在1至20之间')
     if not 1<=args.workers<=32:parser.error('执行线程数须在1至32之间')

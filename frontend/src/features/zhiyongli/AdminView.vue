@@ -59,12 +59,13 @@
         <p v-else-if="detailError" class="text-red-600">{{ detailError }}</p>
         <div v-else-if="detail && confirmRecheck" class="space-y-2 text-sm">
           <h3 class="font-medium">重新采集并评审 · {{ detail.period_start }}</h3>
-          <p>重新读取该日北京时间 08:00–18:00 的对话，纳入目前已采集到的补录记录。复评结果仅保存为草稿，不会自动替换已发布评分。</p>
+          <p>重新采集完整周期内已记录的数据，校验通过后发布新修订，保留旧版报告。</p>
           <p v-if="recheckError" role="alert" class="text-red-600">{{ recheckError }}</p>
         </div>
         <template v-else-if="detail">
           <div class="mb-5 flex items-center justify-between gap-4 text-sm"><span>{{ periodLabel(detail) }} · {{ statusText[detail.publication_status] }}</span><RouterLink :to="{path:'/zhiyongli/rules',query:{version:detail.policy_versions.rules,period_type:detail.period_type,aggregation:detail.policy_versions.aggregation}}" class="text-primary-700 dark:text-primary-400">评分规则</RouterLink></div>
-          <ReportBody :key="detail.id" :report="detail" review-details />
+          <ProcessReportReader v-if="detail.process_report" :key="detail.id" :report="detail.process_report" />
+          <ReportBody v-else :key="detail.id" :report="detail" review-details />
         </template>
         <template #footer>
           <div v-if="confirmRecheck" class="flex justify-end gap-3"><button class="btn btn-secondary" :disabled="rechecking" @click="confirmRecheck=false">返回报告</button><button class="btn btn-primary" :disabled="rechecking" @click="recheck">{{ rechecking ? '提交中…' : '确认复评' }}</button></div>
@@ -96,6 +97,7 @@ import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { useAppStore } from '@/stores/app'
 import ReportBody from './ReportBody.vue'
+import ProcessReportReader from './ProcessReportReader.vue'
 import ScoreExplanation from './ScoreExplanation.vue'
 import ReviewJobs from './ReviewJobs.vue'
 import { listReports, getReport, listRuns, importResults, publishReport, batchPublishReports, startDayRecheck, periodLabel, statusText, type Dimension, type Report, type ReviewJob, type Run } from './api'
@@ -104,7 +106,7 @@ import { dimensionNames, scoreNeedsAttention, scoreStatusLabel } from './reportP
 const app = useAppStore()
 const tabs=[{value:'reports',label:'评分结果'},{value:'jobs',label:'评审进度'},{value:'runs',label:'接入记录'}]
 const startOpen=ref(false)
-const activeTab=ref('reports'),periodType=ref('day'),status=ref(''),search=ref(''),page=ref(1),total=ref(0)
+const activeTab=ref('reports'),periodType=ref('week'),status=ref(''),search=ref(''),page=ref(1),total=ref(0)
 const periodStart=ref(''),sort=ref('period_desc')
 const sortOptions=computed(()=>[
   {value:'period_desc',label:'日期从新到旧'},{value:'period_asc',label:'日期从旧到新'},
@@ -115,12 +117,12 @@ const sortOptions=computed(()=>[
 const reports=ref<Report[]>([]),runs=ref<Run[]>([]),loading=ref(false),error=ref(''),fileInput=ref<HTMLInputElement|null>(null),importing=ref(false)
 const detail=ref<Report|null>(null),detailOpen=ref(false),detailLoading=ref(false),detailError=ref(''),publishing=ref(false)
 const confirmRecheck=ref(false),rechecking=ref(false),recheckError=ref(''),jobSearch=ref('')
-const canRecheck=computed(()=>detail.value?.period_type==='day'&&detail.value.publication_status!=='superseded')
+const canRecheck=computed(()=>detail.value?.process_report?.version==='zhiyongli-process-report-20261129.3'&&detail.value.publication_status!=='superseded')
 const preparingBatch=ref(false),batchPublishing=ref(false),batchOpen=ref(false),batchError=ref(''),batchStart=ref(''),batchCandidates=ref<Report[]>([])
 const batchPeriods=computed(()=>[...new Set(batchCandidates.value.map(report=>report.period_start))].map(start=>({value:start,label:periodLabel(batchCandidates.value.find(report=>report.period_start===start)!)})))
 const batchReports=computed(()=>batchCandidates.value.filter(report=>report.period_start===batchStart.value))
 const batchScoredCount=computed(()=>batchReports.value.filter(report=>report.score!==null).length)
-const periodOptions=[{value:'day',label:'日评分'},{value:'week',label:'周评分'},{value:'month',label:'月评分'}]
+const periodOptions=[{value:'week',label:'周评分'},{value:'month',label:'月评级'}]
 const statusOptions=[{value:'',label:'当前结果'},{value:'draft',label:'待发布'},{value:'published',label:'已发布'},{value:'superseded',label:'历史版本'}]
 const dimensionCodes = ['P','M','J','E']
 const columns=computed(()=>[{key:'user_email',label:'成员'},{key:'period_start',label:'周期'},{key:'score',label:periodType.value==='day'?'评审状态':'总分',class:'text-right'},...(periodType.value==='month'?[{key:'rating',label:'月评级'}]:[]),...dimensionCodes.map(code=>({key:code,label:dimensionNames[code],class:'text-right'})),{key:'publication_status',label:'发布状态'},{key:'actions',label:'操作'}])

@@ -19,11 +19,12 @@ import test_reading_cache as fixtures
 class RetryTests(unittest.TestCase):
     def setUp(self):
         fixtures.ReadingCacheTests.setUp(self)
-        self.now=time.time();self.errors=[429];self.sends=0
+        self.now=time.time();self.errors=[429];self.sends=0;self.sent_payloads=[]
         original=self.config.opener();test=self
         class Opener:
             def open(self,request,**kw):
                 test.sends+=1
+                test.sent_payloads.append(json.loads(request.data))
                 error=test.errors.pop(0) if test.errors else None
                 if isinstance(error,dict):
                     return io.BytesIO(('data: '+json.dumps(dict(type='response.failed',response=error))+'\n\n').encode())
@@ -57,6 +58,16 @@ class RetryTests(unittest.TestCase):
         self.assertEqual('http_429',json.loads(attempt_path(self.receipt,0).read_text())['error'])
         self.assertEqual(2,sum(v['count'] for v in self.flow.snapshot()['states']))
         self.client()._call(self.payload,self.receipt);self.assertEqual(2,self.sends)
+
+    def test_fixed_high_matches_retry_signature_after_explicit_lower_effort(self):
+        payload=dict(self.payload,reasoning=dict(effort='low'))
+        with self.assertRaises(Paused):self.client()._call(payload,self.receipt)
+        self.now+=181
+        result=self.client('b')._call(dict(payload,reasoning=dict(effort='medium')),self.receipt)
+        self.assertEqual('received',result['status'])
+        self.assertEqual(2,self.sends)
+        self.assertTrue(all(row['reasoning']['effort']=='high' for row in self.sent_payloads))
+        self.assertEqual('low',payload['reasoning']['effort'])
 
     def test_attempt_identity_is_durable_before_send_and_new_only_for_new_attempt(self):
         import hashlib
@@ -119,13 +130,23 @@ class RetryTests(unittest.TestCase):
     def test_orphaned_requesting_receipt_never_resends_even_with_transport_retries(self):
         from request_retry import blocking_status
         self.errors=[]
-        atomic(self.receipt,dict(request_sha256=digest(dict(endpoint=self.config.responses_url,payload=self.payload)),
+        current=self.client().request_payload(self.payload)
+        atomic(self.receipt,dict(request_sha256=digest(dict(endpoint=self.config.responses_url,payload=current)),
             status='requesting',sent_at=self.now,response_id=None))
         self.assertEqual(('requesting',0),(self.client()._call(self.payload,self.receipt)['status'],self.sends))
         self.interrupted_flow()
         self.assertEqual(('requesting',0),(self.client('b')._call(self.payload,self.receipt)['status'],self.sends))
         self.assertEqual('requesting',blocking_status(self.receipt))
         self.assertFalse(attempt_path(self.receipt,0).exists())
+
+    def test_old_request_without_high_is_not_rewritten_or_resent(self):
+        atomic(self.receipt,dict(request_sha256=digest(dict(endpoint=self.config.responses_url,payload=self.payload)),
+            status='requesting',sent_at=self.now,response_id=None))
+        original=self.receipt.read_bytes()
+        with self.assertRaisesRegex(ValueError,'签名漂移'):
+            self.client()._call(self.payload,self.receipt)
+        self.assertEqual(self.receipt.read_bytes(),original)
+        self.assertEqual(self.sends,0)
 
     def test_budget_refusal_keeps_pending_but_can_resume_without_new_send_intent(self):
         first=self.start(self.client(limit=1));self.now+=181

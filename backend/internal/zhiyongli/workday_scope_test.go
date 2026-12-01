@@ -101,6 +101,27 @@ func TestWorkdayWindowsCloseBeforeNaturalWeekAndRespectMakeup(t *testing.T) {
 	}
 }
 
+func TestMonthlyScopeDueAtNextMonthsFirstWorkday(t *testing.T) {
+	s, err := workdayWindow("2026-11-01", "2026-12-01", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.CandidateDueAt == nil || *s.CandidateDueAt != "2026-12-01T08:00:00+08:00" {
+		t.Fatalf("月评截止应为次月首个工作日08:00，得到=%v", s.CandidateDueAt)
+	}
+	if s.FreezeAt != "2026-12-01T02:00:00+08:00" {
+		t.Fatalf("月末封口时刻不符：%s", s.FreezeAt)
+	}
+	freeze, _ := time.Parse(time.RFC3339, s.FreezeAt)
+	due, _ := time.Parse(time.RFC3339, *s.CandidateDueAt)
+	if !freeze.Before(due) {
+		t.Fatalf("月度交付截止必须晚于月末封口：freeze=%s due=%s", s.FreezeAt, *s.CandidateDueAt)
+	}
+	if err = s.validate(s.PeriodStart, s.PeriodEnd); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestReportRejectsWeekendEvidenceAndMixedScope(t *testing.T) {
 	r := withObservation(sampleResult(), 1, []string{"2026-09-13"})
 	r.PolicyVersions.Rules = RulesVersion

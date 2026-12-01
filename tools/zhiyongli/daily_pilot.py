@@ -13,7 +13,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from runtime import RUBRIC, CompanyClient, atomic, digest
-from model_config import ModelConfig, response_text
+from model_config import ModelConfig, effective_reasoning_effort, response_text
 from model_flow import ModelFlow
 from worker import JobClient
 from export_results import safe
@@ -250,7 +250,8 @@ def request_payload(client,data,schema,instructions):
         payload['text']=dict(format=dict(type='json_object'))
     else:
         payload['text']=dict(format=dict(type='json_schema',name='zhiyongli_daily_pilot',strict=True,schema=schema))
-    if getattr(client,'reasoning_effort',None):payload['reasoning']=dict(effort=client.reasoning_effort)
+    effort=effective_reasoning_effort(client.config.model,getattr(client,'reasoning_effort',None))
+    if effort:payload['reasoning']=dict(effort=effort)
     if getattr(client,'temperature',None) is not None:payload['temperature']=client.temperature
     return payload
 

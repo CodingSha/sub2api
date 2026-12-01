@@ -21,7 +21,7 @@
         <span class="tabular-nums">{{ row.period_start }} · {{ periodNames[row.period_type as ReviewJob['period_type']] }} · {{ row.rules_version }}</span>
         <span v-if="row.recheck_report_id" class="ml-2 text-xs text-primary-700 dark:text-primary-400">复评 #{{ row.id }}</span>
         <WorkdayRange v-if="row.workday_scope" :scope="row.workday_scope" class="mt-1" />
-        <span v-else class="block text-xs text-gray-500">{{ row.period_type === 'week' ? '历史自然周范围' : '历史自然月范围' }}</span>
+        <span v-else class="block text-xs text-gray-500">{{ ['pmje8-quality-aspects-20261129.1','pmje24-task-quality-20261130.1'].includes(row.rules_version) ? row.period_type === 'week' ? '完整自然周' : '完整自然月' : row.period_type === 'week' ? '历史自然周范围' : '历史自然月范围' }}</span>
       </template>
       <template #cell-state="{row}"><span class="badge relative overflow-hidden" :class="[isHistorical(row) ? 'badge-gray' : stateClass(row), {'review-active': row.active}]" :aria-busy="row.active"><span class="relative z-10">{{ isHistorical(row) ? `历史${row.state === 'failed' ? '失败' : '记录'}` : row.result_publication_status === 'published' ? '已发布' : row.state === 'running' && !row.active ? '等待续评' : states[row.state as ReviewJob['state']] }}</span></span></template>
       <template #cell-phase="{row}">
@@ -44,7 +44,7 @@
           <label class="text-sm">周期类型<Select v-model="kind" :options="periods" :disabled="starting" class="mt-2" aria-label="评审周期类型" /></label>
           <label v-if="kind === 'month'" class="text-sm">开始日期<input v-model="startDate" type="date" class="input mt-2" aria-label="评审开始日期" :disabled="starting" required /></label>
         </div>
-        <p class="text-xs text-gray-500">{{ kind === 'week' ? '为全部参评账户评最近一个已封口工作周（通常为上一周）的工作日；公共或自动化账户、审计白名单账户不参评，已有任务会复用。' : '选择月份首日；最后相交工作周封口后可评审。' }}按法定节假日、调休及公司例外确定计分日期，候选生成后需确认发布。</p>
+        <p class="text-xs text-gray-500">{{ kind === 'week' ? '为全部参评账户评最近一个已封口自然周（周一至周日）；公共或自动化账户、审计白名单账户不参评，已有任务会复用。' : '选择已封口月份的首日，评审覆盖完整自然月。' }}结果校验通过后自动发布。</p>
         <template v-if="kind === 'month'">
         <div class="flex gap-2"><input v-model="userSearch" class="input" placeholder="查找账户邮箱" aria-label="查找评审账户" :disabled="starting" @keydown.enter.prevent="findUsers" /><button type="button" class="btn btn-secondary shrink-0" :disabled="finding || starting" @click="findUsers">查询</button></div>
         <div v-if="selected.length" class="flex flex-wrap gap-2">
@@ -88,11 +88,11 @@ const kind=ref<'week'|'month'>('week'),startDate=ref(''),starting=ref(false),sta
 const users=ref<{id:number;email:string}[]>([]),selected=ref<{id:number;email:string}[]>([]),userSearch=ref(''),userTotal=ref(0),finding=ref(false)
 const periods=[{value:'week',label:'周评分'},{value:'month',label:'月评分'}]
 const periodNames={day:'日',week:'周',month:'月'}
-const states:Record<ReviewJob['state'],string>={queued:'等待执行',running:'评审中',needs_review:'待复核',unknown:'请求结果不明',failed:'执行失败',completed:'候选已生成',no_activity:'本期无记录'}
+const states:Record<ReviewJob['state'],string>={queued:'等待执行',running:'评审中',needs_review:'待复核',unknown:'请求结果不明',failed:'执行失败',completed:'已完成',no_activity:'本期无记录'}
 const stateOptions=[{value:'',label:'全部状态'},...Object.entries(states).map(([value,label])=>({value,label:value==='running'?'执行及待续评':label}))]
 const stateClasses:Record<ReviewJob['state'],string>={queued:'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200',running:'bg-teal-100 text-teal-800 dark:bg-teal-900/50 dark:text-teal-200',needs_review:'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200',unknown:'bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-200',failed:'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200',completed:'badge-success',no_activity:'badge-gray'}
 const stateClass=(job:ReviewJob)=>job.state==='running'&&!job.active?'badge-gray':stateClasses[job.state]
-const phases:Record<string,string>={collecting:'采集来源',reading:'阅读来源',identifying:'识别目标',evaluating:'综合评审',reviewing:'分项评审',checking:'核对依据',importing:'接入候选',done:'已完成',paused:'已暂停',execution_contract_failed:'来源或执行合同校验失败'}
+const phases:Record<string,string>={collecting:'采集来源',reading:'阅读来源',identifying:'识别目标',evaluating:'综合评审',reviewing:'分项评审',checking:'核对依据',importing:'接入报告',done:'已完成',paused:'已暂停',waiting_slot:'等待执行槽',waiting_window:'等待运行窗口',resume_requested:'等待恢复',execution_failed:'执行失败',checkpoint_unwritable:'检查点不可写',checkpoint_corrupt:'检查点损坏',execution_contract_failed:'来源或执行合同校验失败'}
 const columns=[{key:'user_email',label:'成员',class:'w-48'},{key:'period_start',label:'周期 / 规则',class:'w-[34%]'},{key:'state',label:'状态',class:'w-32 whitespace-nowrap'},{key:'phase',label:'进度与问题'},{key:'updated_at',label:'最近更新',class:'w-40'},{key:'actions',label:'操作',class:'w-24 whitespace-nowrap'}]
 let request=0,findRequest=0,alive=true,timer:ReturnType<typeof setTimeout>|undefined
 async function load(silent=false){const current=++request;if(!silent)loading.value=true;try{const value=await listJobs(page.value,{state:state.value,search:search.value,sort:sort.value,view:view.value});if(alive&&current===request){jobs.value=value.items;total.value=value.total;error.value=''}}catch(e){if(alive&&current===request)error.value=(e as Error).message}finally{if(current===request)loading.value=false}}

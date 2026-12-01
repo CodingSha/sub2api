@@ -22,14 +22,18 @@ services:
     cpus: "${ZHIYONGLI_WORKER_CPUS:-1.0}"
     mem_limit: ${ZHIYONGLI_WORKER_MEMORY:-2g}
     memswap_limit: ${ZHIYONGLI_WORKER_MEMORY:-2g}
-    pids_limit: 128
+    pids_limit: 48
     read_only: true
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=128m,mode=1777
     stop_grace_period: 31m
     command:
       - --state
       - /state
+      - --executor
+      - pi
       - --backend-url
       - http://sub2api:8080
       - --company-api

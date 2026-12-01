@@ -1,0 +1,28 @@
+# 追加在现有生产组合和docker-compose.zhiyongli.yml之后，镜像只接受明确版本。
+services:
+  sub2api:
+    image: ${ZHIYONGLI_APP_IMAGE:?必须填写已验收的应用镜像摘要}
+  zhiyongli-worker:
+    image: ${ZHIYONGLI_WORKER_IMAGE:?必须填写已验收的Worker镜像摘要}
+    cpus: "1.0"
+    mem_limit: 2g
+    memswap_limit: 2g
+    pids_limit: 48
+    command:
+      - --state
+      - /state
+      - --executor
+      - pi
+      - --pi-runtime
+      - /opt/pi
+      - --backend-url
+      - http://sub2api:8080
+      - --company-api
+      - --exclude-api-key-id
+      - ${ZHIYONGLI_REVIEW_API_KEY_ID:?必须排除实际评审Key}
+      - --max-requests-per-job
+      - "80"
+      - --workers
+      - "1"
+      - --schedule-mode
+      - ${ZHIYONGLI_SCHEDULE_MODE:-disabled}

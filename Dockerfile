@@ -38,7 +38,7 @@ RUN pnpm install --frozen-lockfile --package-import-method=copy --store-dir=/tmp
 # Copy only that subtree to keep the build dependency minimal.
 COPY frontend/ ./
 COPY docs/legal/ /app/docs/legal/
-COPY docs/ZHIYONGLI_SCORING_RULES_V1*.md /app/docs/
+COPY docs/ZHIYONGLI_SCORING_RULES_*.md /app/docs/
 RUN npm run build
 
 # -----------------------------------------------------------------------------

@@ -124,7 +124,7 @@ class DailyPilotTests(unittest.TestCase):
             self.assertEqual(saved,client._call.call_args.args[0])
             self.assertEqual(saved['model'],'deepseek-v4.1-flash-local')
             self.assertEqual(saved['max_output_tokens'],limit)
-            self.assertEqual(saved.get('reasoning'),dict(effort='high') if reasoning else None)
+            self.assertEqual(saved.get('reasoning'),dict(effort='high'))
             self.assertEqual(saved.get('temperature'),0 if reasoning else None)
 
     def test_reusing_a_reused_stage_reaches_original_receipt_without_another_request(self):

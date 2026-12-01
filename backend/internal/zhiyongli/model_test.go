@@ -1,6 +1,7 @@
 package zhiyongli
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -125,6 +126,67 @@ func TestEvidenceAndNecessaryGapCannotBeBypassed(t *testing.T) {
 	r.GapDispositions[0].RecoveryEvidenceIDs = []string{"2026-09-21"}
 	if err := r.Validate(); err == nil {
 		t.Fatal("恢复期间之外的证据被接受")
+	}
+}
+
+func processCandidateResult() Result {
+	return Result{
+		UserEmail: "person@example.test", PeriodType: "week", PeriodStart: "2026-09-07", PeriodEnd: "2026-09-14",
+		SourceDigest:  strings.Repeat("a", 64),
+		ProcessReport: json.RawMessage(`{"version":"zhiyongli-process-report-20261128.2","status":"research_candidate","model":"deepseek-v4.1-flash-local","period":{"start":"2026-09-07","end":"2026-09-14","scope_kind":"study_batch","timestamp_basis":"audit_capture"},"summary":"保留分维评价。","calculation":{"status":"observation_only","exact":null,"score":null,"rating":null,"dimensions":[{"code":"P"},{"code":"M"},{"code":"J"},{"code":"E"}]},"rule":{},"items":[{"item_code":"P1"}],"tasks":[{"id":"t1"}],"citations":{},"coverage":{},"source":{},"sha256":"` + strings.Repeat("b", 64) + `"}`),
+	}
+}
+
+func TestProcessReportCandidateContract(t *testing.T) {
+	r := processCandidateResult()
+	if err := r.Validate(); err != nil {
+		t.Fatalf("新流程研究候选应通过导入合同：%v", err)
+	}
+	if r.Score != nil || r.Rating != nil {
+		t.Fatal("研究候选不应被旧评分逻辑补出总分")
+	}
+	r = processCandidateResult()
+	var envelope map[string]any
+	if err := json.Unmarshal(r.ProcessReport, &envelope); err != nil {
+		t.Fatal(err)
+	}
+	envelope["model"] = "other-model"
+	r.ProcessReport, _ = json.Marshal(envelope)
+	if err := r.Validate(); err == nil {
+		t.Fatal("固定模型漂移未被拒绝")
+	}
+	r = processCandidateResult()
+	r.ProcessReport = json.RawMessage(strings.Replace(string(r.ProcessReport), "保留分维评价。", "token=abcdefghijklmnop", 1))
+	if err := r.Validate(); err == nil {
+		t.Fatal("候选报告中的凭证样式内容未被拒绝")
+	}
+}
+
+func TestProcessReportEmptyTasksRemainObservation(t *testing.T) {
+	for _, status := range []string{"observation_only", "data_pending", "scored"} {
+		t.Run(status, func(t *testing.T) {
+			r := processCandidateResult()
+			var report map[string]any
+			if err := json.Unmarshal(r.ProcessReport, &report); err != nil {
+				t.Fatal(err)
+			}
+			report["tasks"] = []any{}
+			calculation := report["calculation"].(map[string]any)
+			calculation["status"] = status
+			if status == "scored" {
+				calculation["score"] = "70.0"
+			}
+			r.ProcessReport, _ = json.Marshal(report)
+			err := r.Validate()
+			if status == "scored" && err == nil || status != "scored" && err != nil {
+				t.Fatalf("空任务的%s状态校验不符：%v", status, err)
+			}
+		})
+	}
+	r := processCandidateResult()
+	r.ProcessReport = json.RawMessage(strings.Replace(string(r.ProcessReport), `"tasks":[{"id":"t1"}]`, `"tasks":null`, 1))
+	if err := r.Validate(); err == nil {
+		t.Fatal("缺失任务目录不能伪装为空观察目录")
 	}
 }
 func TestMonthlyWindowsAndUnroundedRating(t *testing.T) {

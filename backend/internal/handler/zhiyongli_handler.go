@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
@@ -256,7 +257,16 @@ func (h *ZhiyongliHandler) StartLastWeekJobs(c *gin.Context) {
 		response.BadRequest(c, "全员周评审不接受请求参数，周期和人员由服务端确定")
 		return
 	}
-	jobs, e := h.store.StartLastWeekJobs(c.Request.Context(), actor.UserID)
+	start := h.store.StartLastWeekJobs
+	if rule := c.Query("rules_version"); zhiyongli.IsProcessRule(rule) {
+		start = func(ctx context.Context, actor int64) ([]zhiyongli.Job, error) {
+			return h.store.StartLastWeekProcessJobsForRule(ctx, actor, rule)
+		}
+	} else if rule != "" {
+		response.BadRequest(c, "评审规则版本未登记")
+		return
+	}
+	jobs, e := start(c.Request.Context(), actor.UserID)
 	if e != nil {
 		zhiyongliError(c, e)
 		return
@@ -296,7 +306,7 @@ func (h *ZhiyongliHandler) StartDayRecheck(c *gin.Context) {
 		response.BadRequest(c, "复评不接受请求参数，人员和日期由原报告确定")
 		return
 	}
-	job, err := h.store.StartDayRecheck(c.Request.Context(), id, actor.UserID)
+	job, err := h.store.StartReportRecheck(c.Request.Context(), id, actor.UserID)
 	if err != nil {
 		zhiyongliError(c, err)
 		return

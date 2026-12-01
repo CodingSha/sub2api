@@ -1,0 +1,9 @@
+# 复用已验证的Pi1.6.1/Node/Python运行时；构建前核对基线镜像SHA，依赖未变。
+ARG WORKER_BASE=zhiyongli-worker:process-20261129-v5
+FROM ${WORKER_BASE}
+USER root
+COPY tools/zhiyongli/ /app/tools/zhiyongli/
+COPY backend/internal/zhiyongli/process-rule-20261130.json /app/backend/internal/zhiyongli/process-rule-20261130.json
+ARG ZHIYONGLI_IMAGE_ID=process-20261130-v1
+RUN printf '%s\n' "$ZHIYONGLI_IMAGE_ID" > /etc/zhiyongli-image-id && chmod 444 /etc/zhiyongli-image-id
+USER 1000:1000

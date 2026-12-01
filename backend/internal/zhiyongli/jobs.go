@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"time"
 )
 
@@ -36,9 +37,10 @@ type Job struct {
 }
 
 type StartJobs struct {
-	UserIDs     []int64 `json:"user_ids"`
-	PeriodType  string  `json:"period_type"`
-	PeriodStart string  `json:"period_start"`
+	UserIDs      []int64 `json:"user_ids"`
+	PeriodType   string  `json:"period_type"`
+	PeriodStart  string  `json:"period_start"`
+	RulesVersion string  `json:"rules_version,omitempty"`
 }
 
 func jobWindow(kind, start string, now time.Time) (string, error) {
@@ -121,6 +123,12 @@ func (s *Store) StartJobs(ctx context.Context, input StartJobs, actor int64) ([]
 }
 
 func (s *Store) startJobsAt(ctx context.Context, input StartJobs, actor int64, now time.Time) ([]Job, error) {
+	if IsProcessRule(input.RulesVersion) {
+		return s.startFormalJobsAt(ctx, input, actor, now)
+	}
+	if input.RulesVersion != "" && input.RulesVersion != RulesVersion {
+		return nil, invalid("评审规则版本未登记")
+	}
 	scope, err := readyWorkdayWindow(input.PeriodType, input.PeriodStart, now)
 	if err != nil {
 		return nil, err
@@ -342,7 +350,7 @@ func (s *Store) ResumeJob(ctx context.Context, id int64) (Job, error) {
 	if err = personalUserAllowed(j.UserID); err != nil {
 		return Job{}, err
 	}
-	if j.RulesVersion != RulesVersion || (j.State != "failed" && j.State != "needs_review") {
+	if (j.RulesVersion != RulesVersion && !IsProcessRule(j.RulesVersion)) || (j.State != "failed" && j.State != "needs_review") {
 		return Job{}, ErrConflict
 	}
 	if j.RecheckReportID != nil {
@@ -350,20 +358,24 @@ func (s *Store) ResumeJob(ctx context.Context, id int64) (Job, error) {
 			return Job{}, err
 		}
 		var newer bool
-		err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM zhiyongli_jobs WHERE user_id=$1 AND period_start=$2::date AND recheck_report_id IS NOT NULL AND id>$3)`, j.UserID, j.PeriodStart, j.ID).Scan(&newer)
+		err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM zhiyongli_jobs WHERE user_id=$1 AND period_start=$2::date AND recheck_report_id IS NOT NULL AND id>$3 AND period_type=$4)`, j.UserID, j.PeriodStart, j.ID, j.PeriodType).Scan(&newer)
 		if err != nil {
 			return Job{}, err
 		}
 		if newer {
-			return Job{}, fmt.Errorf("该人员当天已有更新的复评，请查看新任务：%w", ErrConflict)
+			return Job{}, fmt.Errorf("该人员同周期已有更新的复评，请查看新任务：%w", ErrConflict)
 		}
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE zhiyongli_jobs SET state='queued',message='等待从已有回执继续校验；不重新发送已发请求',updated_at=now() WHERE id=$1`, id)
+	phase, message := j.Phase, "等待从已有回执继续校验；不重新发送已发请求"
+	if IsProcessRule(j.RulesVersion) {
+		phase, message = "resume_requested", "等待从检查点恢复未完成评审；已采用结果和累计预算保留"
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE zhiyongli_jobs SET state='queued',phase=$2,message=$3,updated_at=now() WHERE id=$1`, id, phase, message)
 	if err != nil {
 		return Job{}, err
 	}
 	j.State = "queued"
-	j.Message = "等待从已有回执继续校验；不重新发送已发请求"
+	j.Phase, j.Message = phase, message
 	j.UpdatedAt = time.Now()
 	return j, tx.Commit()
 }
@@ -385,10 +397,20 @@ func (s *Store) importJob(ctx context.Context, id int64, bundle Bundle, draftOnl
 	if err != nil {
 		return Run{}, err
 	}
-	if j.State != "running" || j.RulesVersion != RulesVersion || len(bundle.Reports) != 1 || (draftOnly && j.PeriodType != "day") || (j.RecheckReportID != nil && !draftOnly) {
+	if j.State != "running" || (j.RulesVersion != RulesVersion && !IsProcessRule(j.RulesVersion)) || len(bundle.Reports) != 1 || (draftOnly && j.PeriodType != "day" && !IsProcessRule(j.RulesVersion)) || (j.RecheckReportID != nil && !draftOnly && !IsProcessRule(j.RulesVersion)) {
 		return Run{}, ErrConflict
 	}
 	r := bundle.Reports[0]
+	if strings.HasPrefix(j.ScopeKey, ProcessWorktimeVersion+":") {
+		var report struct {
+			Period struct {
+				Scope *ProcessWorktime `json:"worktime_scope"`
+			} `json:"period"`
+		}
+		if json.Unmarshal(r.ProcessReport, &report) != nil || report.Period.Scope == nil {
+			return Run{}, invalid("新工作时段任务不能接入旧自然周期报告")
+		}
+	}
 	if r.UserEmail != j.UserEmail || r.PeriodType != j.PeriodType || r.PeriodStart != j.PeriodStart || r.PeriodEnd != j.PeriodEnd || r.PolicyVersions.Rules != j.RulesVersion || !reflect.DeepEqual(r.WorkdayScope, j.WorkdayScope) {
 		return Run{}, invalid("候选报告与评审任务人员、周期或规则不一致")
 	}
@@ -402,7 +424,7 @@ func (s *Store) importJob(ctx context.Context, id int64, bundle Bundle, draftOnl
 		recheckJobID = j.ID
 	}
 	run, err := s.importBundle(ctx, bundle, actor, recheckJobID)
-	if err != nil || (j.PeriodType != "day" && r.WeeklyReview == nil) {
+	if err != nil || (j.PeriodType != "day" && r.WeeklyReview == nil && !IsProcessRule(j.RulesVersion)) {
 		return run, err
 	}
 	var reportID int64

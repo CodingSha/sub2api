@@ -5,11 +5,24 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from dsh_client import prepare_assets,terminal,budget_terminal,artifacts,DSHClient,DSHConfig
+from dsh_client import prepare_assets,terminal,budget_terminal,artifacts,configure,DSHClient,DSHConfig
 from model_config import ModelConfig
 from runtime import atomic
 
 class DSHTests(unittest.TestCase):
+    def test_dsh_declares_fixed_model_high_reasoning(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);key=root/'key';key.write_text('dedicated-test-only');key.chmod(0o600)
+            dsh=DSHConfig(root/'cli',root/'runtime',root/'home')
+            model=ModelConfig('https://ai.apsatcom.com',key)
+            with patch.object(DSHConfig,'validate'):
+                configure(dsh,model)
+            patch_value=json.loads((dsh.home/'profiles/headless/cordis.patch.yml').read_text())
+            provider=next(item['config']['providers']['zhiyongli'] for item in patch_value
+                          if item.get('id')=='llm-pi-ai')
+            self.assertEqual('high',provider['reasoning'])
+            self.assertEqual({'off':None,'high':'high'},provider['models'][0]['reasoningEfforts'])
+
     def test_unicode_long_material_reconstructs_without_any_character_loss(self):
         with tempfile.TemporaryDirectory() as tmp:
             payload=dict(model='test',instructions='固定规则',input='原文😀\\n"'*20000,text=dict(format=dict(schema={'type':'object'})))

@@ -447,6 +447,7 @@ class EvidenceState:
 
 def payload(client, data, schema, *, scoring=False):
     from runtime import INSTRUCTIONS as RULES
+    from model_config import fixed_reasoning_payload
     instruction=INSTRUCTIONS
     if scoring:
         instruction = RULES+'\n本次evidence由已读取且绑定坐标的证据账提供，不重新抄写。只引用evidence的ID。'
@@ -460,6 +461,7 @@ def payload(client, data, schema, *, scoring=False):
         max_output_tokens=12000 if scoring else 6000,
         text=dict(format=dict(type='json_schema',name='zhiyongli_session_score' if scoring else 'zhiyongli_session_action',strict=True,schema=schema)),
         metadata=dict(purpose='zhiyongli_session_review',mode=MODE))
+    result=fixed_reasoning_payload(result)
     from runtime import MAX_REQUEST_BYTES
     if len(json.dumps(result,ensure_ascii=False).encode())>MAX_REQUEST_BYTES:
         from pipeline import Paused

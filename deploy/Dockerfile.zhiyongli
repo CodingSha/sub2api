@@ -1,18 +1,27 @@
 # 评审程序与规则随代码部署；密钥、数据库连接和原文缓存不进入镜像。
-ARG PYTHON_IMAGE=python:3.12-slim
+ARG NODE_IMAGE=node:22.19.0-bookworm-slim
+ARG PYTHON_IMAGE=python:3.12.12-slim-bookworm
+FROM ${NODE_IMAGE} AS pi
+WORKDIR /opt/pi
+COPY deploy/zhiyongli-pi/package*.json ./
+RUN npm ci --omit=dev --ignore-scripts && node -e "if(require('/opt/pi/node_modules/@earendil-works/pi-coding-agent/package.json').version!=='1.6.1')process.exit(1)"
 FROM ${PYTHON_IMAGE}
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 ZHIYONGLI_REBUILD_PYTHON=/usr/local/bin/python3
 WORKDIR /app
 COPY tools/zhiyongli/requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir -r /app/requirements.txt && useradd --uid 1000 --create-home reviewer
-COPY tools/zhiyongli/*.py /app/tools/zhiyongli/
-COPY tools/zhiyongli/dsh_source.cjs /app/tools/zhiyongli/
-COPY tools/zhiyongli/execution-upgrade-20261113.json /app/tools/zhiyongli/
+RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 ca-certificates && rm -rf /var/lib/apt/lists/* && pip install --no-cache-dir -r /app/requirements.txt && useradd --uid 1000 --create-home reviewer
+COPY --from=pi /usr/local/bin/node /usr/local/bin/node
+COPY --from=pi /opt/pi /opt/pi
+COPY tools/zhiyongli/ /app/tools/zhiyongli/
 COPY research/ai-usage-assessment/scoring_pipeline /app/research/ai-usage-assessment/scoring_pipeline
 COPY research/ai-usage-assessment/score-levels-g2.json /app/research/ai-usage-assessment/score-levels-g2.json
 COPY backend/internal/zhiyongli/workday-registry.json /app/backend/internal/zhiyongli/workday-registry.json
+COPY backend/internal/zhiyongli/process-calendar.json /app/backend/internal/zhiyongli/process-calendar.json
+COPY backend/internal/zhiyongli/process-rule-20261129.json /app/backend/internal/zhiyongli/process-rule-20261129.json
+COPY backend/internal/zhiyongli/process-rule-20261130.json /app/backend/internal/zhiyongli/process-rule-20261130.json
+COPY deploy/zhiyongli-entrypoint.sh /app/zhiyongli-entrypoint.sh
 # 镜像标识写入镜像本身，不改运行环境变量，避免切换 Worker 时改动编排指纹。
 ARG ZHIYONGLI_IMAGE_ID=unspecified
 RUN printf '%s\n' "$ZHIYONGLI_IMAGE_ID" > /etc/zhiyongli-image-id && chmod 444 /etc/zhiyongli-image-id
 USER 1000:1000
-ENTRYPOINT ["python", "/app/tools/zhiyongli/worker.py"]
+ENTRYPOINT ["/bin/sh", "/app/zhiyongli-entrypoint.sh"]

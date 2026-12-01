@@ -257,6 +257,7 @@ def schema(page, *, page_navigation=False):
 
 def payload(page,model,feedback=None, *, page_navigation=False):
     from runtime import RUNTIME_VERSION
+    from model_config import fixed_reasoning_payload
     data=transport(page);instructions=INSTRUCTIONS
     if page_navigation:
         from page_navigation import INSTRUCTIONS as PAGE_INSTRUCTIONS
@@ -264,12 +265,12 @@ def payload(page,model,feedback=None, *, page_navigation=False):
     if feedback is not None:
         data['contract_feedback']=feedback
         instructions+='\ncontract_feedback是此前已收到输出的校验错误和签名，不是来源事实。重新完整阅读本页并修正槽位或anchor引用；保留原文中的失败、反证和限制，不补造事实，不打分。返回完整notes。'
-    return dict(model=model,instructions=instructions,
+    return fixed_reasoning_payload(dict(model=model,instructions=instructions,
         input=json.dumps(data,ensure_ascii=False,separators=(',',':')),
         stream=True,store=False,max_output_tokens=24000,
         text=dict(format=dict(type='json_schema',name='zhiyongli_source_reading_page_navigation' if page_navigation else 'zhiyongli_source_reading',
             strict=True,schema=schema(page,page_navigation=page_navigation))),
-        metadata=dict(purpose='zhiyongli_bounded_source_reading',runtime=RUNTIME_VERSION))
+        metadata=dict(purpose='zhiyongli_bounded_source_reading',runtime=RUNTIME_VERSION)))
 
 
 def request_size(page, *, page_navigation=False):

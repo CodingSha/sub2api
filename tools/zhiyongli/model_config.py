@@ -7,6 +7,21 @@ import stat
 import urllib.request
 
 MODEL = 'deepseek-v4.1-flash-local'
+DEFAULT_REASONING_EFFORT = 'high'
+
+
+def effective_reasoning_effort(model, requested=None):
+    """固定评审模型始终使用 high；其他模型保留调用方显式选择。"""
+    if model == MODEL:
+        return DEFAULT_REASONING_EFFORT
+    return requested
+
+
+def fixed_reasoning_payload(payload, model=None):
+    """在签名或落盘前固定 local 强度，其他模型保留原合同。"""
+    if (model if model is not None else payload.get('model')) != MODEL:
+        return payload
+    return dict(payload,reasoning=dict(payload.get('reasoning') or {},effort=DEFAULT_REASONING_EFFORT))
 
 
 class ModelError(RuntimeError):

@@ -1,4 +1,5 @@
 import { apiClient } from '@/api/client'
+import type { ProcessReport } from './processReport'
 
 export interface Evidence {
   id: string
@@ -84,6 +85,7 @@ export interface DailyReview {
   conversations: Record<string, import('./AssessmentReader.vue').AssessmentTask>
 }
 export interface Report {
+  process_report?: ProcessReport
   company_rank?: {position: number; total: number; tied: boolean}
   daily_review?: DailyReview
   weekly_review?: DailyReview & { sources: { report_id: number; period_start: string; source_digest: string; request_digest: string }[] }
@@ -176,11 +178,11 @@ export async function startDayRecheck(reportId: number) {
   return (await apiClient.post<ReviewJob>(`/admin/zhiyongli/reports/${reportId}/recheck`)).data
 }
 export async function startJobs(input: {user_ids: number[]; period_type: 'day' | 'week' | 'month'; period_start: string}) {
-  return (await apiClient.post<ReviewJob[]>('/admin/zhiyongli/jobs', input)).data
+  return (await apiClient.post<ReviewJob[]>('/admin/zhiyongli/jobs', {...input,...(input.period_type==='day'?{}:{rules_version:'pmje24-task-quality-20261130.1'})})).data
 }
 // 全员周评审：周期（最近已封口工作周）和参评人员由服务端确定，不传参数。
 export async function startLastWeekJobs() {
-  return (await apiClient.post<ReviewJob[]>('/admin/zhiyongli/jobs/last-week')).data
+  return (await apiClient.post<ReviewJob[]>('/admin/zhiyongli/jobs/last-week',undefined,{params:{rules_version:'pmje24-task-quality-20261130.1'}})).data
 }
 export async function listJobs(page: number, filters: {state?: string; search?: string; sort?: string; view?: string} = {}) {
   return (await apiClient.get<Page<ReviewJob>>('/admin/zhiyongli/jobs', {params:{page,page_size:20,...filters}})).data

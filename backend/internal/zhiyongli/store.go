@@ -1,6 +1,7 @@
 package zhiyongli
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -8,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -41,6 +43,21 @@ func (s *Store) importBundle(ctx context.Context, b Bundle, actor, recheckJobID 
 	raw, e := json.Marshal(b)
 	if e != nil {
 		return Run{}, e
+	}
+	// Python检查点会排序JSON键。正式包按内容规范化摘要，重启后的键顺序变化不产生新Run。
+	for _, report := range b.Reports {
+		if report.PolicyVersions.Scale == FormalProcessReportVersion {
+			decoder := json.NewDecoder(bytes.NewReader(raw))
+			decoder.UseNumber()
+			var value any
+			if e = decoder.Decode(&value); e != nil {
+				return Run{}, e
+			}
+			if raw, e = canonicalProcessJSON(value); e != nil {
+				return Run{}, e
+			}
+			break
+		}
 	}
 	if recheckJobID != 0 {
 		raw = fmt.Appendf(raw, "\nrecheck:%d", recheckJobID)
@@ -86,6 +103,20 @@ func (s *Store) importBundle(ctx context.Context, b Bundle, actor, recheckJobID 
 		}
 		if e != nil {
 			return Run{}, e
+		}
+		if len(r.ProcessReport) > 0 {
+			var source struct {
+				Version string `json:"version"`
+				Source  struct {
+					UserID string `json:"user_id"`
+				} `json:"source"`
+			}
+			if e = json.Unmarshal(r.ProcessReport, &source); e != nil {
+				return Run{}, e
+			}
+			if source.Version == FormalProcessReportVersion && source.Source.UserID != strconv.FormatInt(uid, 10) {
+				return Run{}, invalid("正式报告的来源人员与账户映射不一致")
+			}
 		}
 		if e = personalUserAllowed(uid); e != nil {
 			return Run{}, e
@@ -227,6 +258,7 @@ func (s *Store) List(ctx context.Context, f Filter) ([]Report, int64, error) {
 		r.TaskReview = nil
 		r.DailyReview = nil
 		r.WeeklyReview = nil
+		r.ProcessReport = nil
 		items = append(items, r)
 	}
 	return items, total, rows.Err()
@@ -329,6 +361,18 @@ func publishReportTx(ctx context.Context, tx *sql.Tx, id int64, revision int, ac
 	}
 	if r.SampleInitial != nil {
 		return invalid("抽样初评仅供管理员查看，不能作为正式周期评分发布")
+	}
+	if len(r.ProcessReport) > 0 {
+		var envelope struct {
+			Version string `json:"version"`
+			Status  string `json:"status"`
+		}
+		if json.Unmarshal(r.ProcessReport, &envelope) != nil || envelope.Version != FormalProcessReportVersion || envelope.Status != "validated" {
+			return invalid("新流程报告仍是研究候选，完成规则与页面验收后才能发布")
+		}
+		if e = r.Validate(); e != nil {
+			return e
+		}
 	}
 	if r.PeriodType != "day" && r.PolicyVersions.Rules == RulesVersion && r.WorkdayScope == nil {
 		return invalid("该候选为历史自然周范围，请按当前工作日范围重评后发布")

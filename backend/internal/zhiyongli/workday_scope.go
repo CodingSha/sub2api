@@ -152,8 +152,34 @@ func workdayWindow(start, end, expected string) (*WorkdayScope, error) {
 		}
 		cutoff = last.AddDate(0, 0, 1)
 	}
-	if a.Day() == 1 && b.Equal(a.AddDate(0, 1, 0)) && b.Add(2*time.Hour).After(freeze) {
+	isMonth := a.Day() == 1 && b.Equal(a.AddDate(0, 1, 0))
+	if isMonth {
+		// 月范围只封口到自然月结束，不把月末所在周的次月封口带入本月。
 		freeze = b.Add(2 * time.Hour)
+	}
+	// 月评在自然月封口后，交付截止固定为次月第一个工作日08:00。
+	if isMonth {
+		found := false
+		for cursor := b; cursor.Before(b.AddDate(0, 0, 31)); cursor = cursor.AddDate(0, 0, 1) {
+			weekStart := cursor.AddDate(0, 0, -(int(cursor.Weekday())+6)%7)
+			plan, ok := r.Weeks[weekStart.Format("2006-01-02")]
+			if !ok {
+				continue
+			}
+			for _, working := range plan.WorkingDates {
+				if working == cursor.Format("2006-01-02") {
+					due = time.Date(cursor.Year(), cursor.Month(), cursor.Day(), 8, 0, 0, 0, tz)
+					found = true
+					break
+				}
+			}
+			if found {
+				break
+			}
+		}
+		if !found {
+			return nil, invalid("月评缺少次月首个工作日截止时刻")
+		}
 	}
 	s.ObservedUntil, s.FreezeAt = cutoff.Format(time.RFC3339), freeze.Format(time.RFC3339)
 	if !due.IsZero() {

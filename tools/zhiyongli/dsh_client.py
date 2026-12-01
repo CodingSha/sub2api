@@ -15,7 +15,7 @@ import time
 from model_config import ModelConfig
 from runtime import CompanyClient, atomic, digest
 
-VERSION = 'dsh-assessment-20261109.3'
+VERSION = 'dsh-assessment-20261128.4'
 # 禁止默认工具、额外模型调用、隐式压缩和用户配置混入。
 DISABLED = ('tool-bash','tool-pwsh','tool-fs','tool-fs-search','tool-working-directory',
     'tool-jobs','tool-skill','tool-goal','tool-todo','tool-web','tool-workflow',
@@ -92,7 +92,9 @@ def configure(config,model):
         dict(id='llm-pi-ai',config=dict(providers=dict(zhiyongli=dict(
             api='openai-responses',baseURL=model.base_url.rstrip('/')+('' if model.base_url.endswith('/v1') else '/v1'),
             apiKeyEnv='ZHIYONGLI_DSH_API_KEY',transport='sse',timeoutMs=model.timeout*1000,
-            models=[dict(id=model.model,contextWindow=262144,maxTokens=24000,input=['text'],reasoningEfforts=False)])))),
+            reasoning='high',
+            models=[dict(id=model.model,contextWindow=262144,maxTokens=24000,input=['text'],
+                reasoningEfforts=dict(off=None,high='high'))])))),
         dict(insert=[dict(id='zhiyongli-source',name=str(Path(__file__).with_name('dsh_source.cjs').resolve()))])])
     write_text(profile/'cordis.patch.yml',json.dumps(patch,ensure_ascii=False,indent=2))
 
@@ -165,6 +167,7 @@ class DSHClient(CompanyClient):
 
     @exclusive
     def _call(self,payload,receipt):
+        payload=self.request_payload(payload)
         receipt=Path(receipt);directory=receipt.with_suffix('.dsh')
         signature=digest(dict(payload=payload,executor=VERSION,
             plugin=hashlib.sha256(Path(__file__).with_name('dsh_source.cjs').read_bytes()).hexdigest(),

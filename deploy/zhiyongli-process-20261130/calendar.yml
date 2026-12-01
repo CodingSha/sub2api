@@ -1,0 +1,9 @@
+services:
+  sub2api:
+    environment:
+      ZHIYONGLI_PROCESS_CALENDAR: /run/zhiyongli/process-calendar.json
+    volumes:
+      - ${ZHIYONGLI_PRIVATE_DIR:?必须配置私有目录}/process-calendar.json:/run/zhiyongli/process-calendar.json:ro
+  zhiyongli-worker:
+    environment:
+      ZHIYONGLI_PROCESS_CALENDAR: /run/zhiyongli/process-calendar.json

@@ -19,12 +19,15 @@ import os
 from pathlib import Path
 import sqlite3
 import uuid
-from personal_scope import excluded_user_ids, excluded_api_key_ids
+try:
+    from .personal_scope import excluded_user_ids, excluded_api_key_ids
+except ImportError:
+    from personal_scope import excluded_user_ids, excluded_api_key_ids
 
 AUDIT_COLUMNS = ('id','request_id','session_id','request_count','user_id','api_key_id','platform',
     'endpoint','method','model','status_code','request_body','response_body','request_truncated',
-    'response_truncated','created_at','updated_at')
-QUERY_VERSION = 'per_user_nonempty_session_union_v1'
+    'response_truncated','created_at','updated_at','user_agent')
+QUERY_VERSION = 'per_user_nonempty_session_union_v2'
 
 
 def require_current_query(snapshot):
