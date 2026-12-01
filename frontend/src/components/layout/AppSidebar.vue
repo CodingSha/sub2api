@@ -249,6 +249,14 @@ const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()
 const sidebarCollapsed = computed(() => appStore.sidebarCollapsed)
 const mobileOpen = computed(() => appStore.mobileOpen)
 const isAdmin = computed(() => authStore.isAdmin)
+const zhiyongliManagementUsers = new Set(['shasp', 'liyu'])
+const canAccessZhiyongliManagement = computed(() => {
+  if (!isAdmin.value || !authStore.user) return false
+  const identities = [authStore.user.username, authStore.user.email.split('@', 1)[0]]
+    .map(value => value.trim().toLowerCase())
+    .filter(Boolean)
+  return identities.some(identity => zhiyongliManagementUsers.has(identity))
+})
 const sidebarNavRef = ref<HTMLElement | null>(null)
 const isDark = ref(document.documentElement.classList.contains('dark'))
 
@@ -266,8 +274,7 @@ const siteLogo = computed(() => sanitizeUrl(appStore.siteLogo || '', { allowRela
 const siteVersion = computed(() => appStore.siteVersion)
 const settingsLoaded = computed(() => appStore.publicSettingsLoaded)
 
-// 智用力个人入口突出洞察，管理入口使用评审记录图标。
-const ZhiyongliPersonalIcon = { render: () => h(Icon, { name: 'lightbulb', size: 'md' }) }
+// 管理入口使用评审记录图标。
 const ZhiyongliAdminIcon = { render: () => h(Icon, { name: 'clipboard', size: 'md' }) }
 
 // SVG Icon Components
@@ -750,7 +757,6 @@ function buildSelfNavItems(withDashboard: boolean): NavItem[] {
     { path: '/keys', label: t('nav.apiKeys'), icon: KeyIcon },
     { path: '/batch-image', label: t('nav.batchImage'), icon: BatchImageIcon, hideInSimpleMode: true, featureFlag: flagBatchImageAccess },
     { path: '/usage', label: t('nav.usage'), icon: ChartIcon, hideInSimpleMode: true },
-    { path: '/zhiyongli', label: '智用力', icon: ZhiyongliPersonalIcon },
     { path: '/available-channels', label: t('nav.availableChannels'), icon: ChannelIcon, hideInSimpleMode: true, featureFlag: flagAvailableChannels },
     { path: '/monitor', label: t('nav.channelStatus'), icon: SignalIcon, featureFlag: flagChannelMonitor },
     { path: '/subscriptions', label: t('nav.mySubscriptions'), icon: CreditCardIcon, hideInSimpleMode: true, featureFlag: flagSubscription },
@@ -867,7 +873,8 @@ const adminNavItems = computed((): NavItem[] => {
     { path: '/admin/audit-logs', label: t('nav.auditLogs'), icon: ShieldIcon, hideInSimpleMode: true }
   ]
 
-  const visible = applyFeatureFlags(baseItems)
+  // 智用力管理仅向指定管理员显示，其他管理员不显示入口；路由权限保持原有行为。
+  const visible = applyFeatureFlags(baseItems).filter(item => item.path !== '/admin/zhiyongli' || canAccessZhiyongliManagement.value)
 
   // 简单模式下，在系统设置前插入 API密钥
   if (authStore.isSimpleMode) {
