@@ -72,3 +72,9 @@ Chrome 真实生产 SSO 会话检查了个人周/月切换、管理周/月列表
 应用/Worker健康、暂停已解除、白天许可已结束，正常窗口内自动处理。来源投影验证与真实调度通过，当前无新范围模型请求（等待今晚23点）。4个旧测试容器、闲置构建器及其专属缓存、4份重复上传包已定向清理；唯一常驻Worker采样为2线程、36.5MiB、CPU0%。原PostgreSQL/Redis容器保持不变，原始审计与有效检查点保留。
 
 新只读观察入口`/data/zhiyongli/releases/zhiyongli-worktime-20261201/observe.py`，新env为`release-private/pmje24-20261201/runtime-worktime.env`。76项受限Linux定向检查、Go智用力及handler测试和真实本机PostgreSQL新范围接入/自动发布验收通过，未重跑全量评分。随后已取得并核验2027官方通知，16:27通过共享日历配置层补齐2026/2027，跨年周及调休周日的生产运行时检查通过，12月月评交付日为2027-01-04。有效Compose组合须追加`zhiyongli-worktime-calendar-20261201/calendar.yml`，镜像保持不变。完整回执、来源边界及回退方法见[工作时段切换记录](ZHIYONGLI_WORKTIME_CUTOVER_20261201.md)。
+
+## 分支归并与三人菜单（17:05生效）
+
+重构已合入并推送`feature-zhiyongli`，应用制品提交`6204d61b6`。仅更新主应用为`sub2api:zhiyongli-feature-6204d61b6`，当前env为`release-private/pmje24-20261201/runtime-menu.env`，沿用原完整Compose及共享日历层。唯一Worker、PostgreSQL、Redis容器ID及调度、队列、日历摘要保持不变，未重跑评分。17:08最终核验Worker健康、实际自动调度ready、无错误记录。
+
+菜单名单扩为liyu、shasp、liuwb；三人有个人入口，具备admin角色时有管理入口。liuwb当前为普通用户，本次不提升角色。91项定向前端测试、发布构建及真实liyu桌面菜单/周月入口验收通过；其余账户未代登录。制品、最终回执及回退详情见[分支与菜单发布记录](ZHIYONGLI_FEATURE_RELEASE_20261201.md)。

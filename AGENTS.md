@@ -35,6 +35,8 @@ Termius 会话是否连接、终端是否有前台任务属于实时状态。先
 | 发布制品根目录 | `/data/zhiyongli/releases` |
 | 私有配置与备份根目录 | `/data/zhiyongli/release-private` |
 | 本轮操作包 | `/data/zhiyongli/releases/zhiyongli-worktime-20261201` |
+| 当前主应用镜像 | `sub2api:zhiyongli-feature-6204d61b6` |
+| 当前运行env | `/data/zhiyongli/release-private/pmje24-20261201/runtime-menu.env` |
 
 通过已连接的生产终端执行下列已验证观察命令：
 
@@ -48,7 +50,9 @@ sudo -n python3 /data/zhiyongli/releases/zhiyongli-worktime-20261201/observe.py
 
 ## 当前评审配置与调度
 
-2026-12-01 16:03 +08:00已切换工作时段合同，调度version4；应用和Worker镜像tag均为`process-20261201-worktime`，运行env为`/data/zhiyongli/release-private/pmje24-20261201/runtime-worktime.env`。16:27已追加核验的2027官方日历与共享配置层，镜像及资源限制保持一致。范围与切换证据见[本次记录](docs/ZHIYONGLI_WORKTIME_CUTOVER_20261201.md)。
+2026-12-01 16:03 +08:00已切换工作时段合同，调度version4；16:27已追加核验的2027官方日历与共享配置层。17:05将主应用更新为`sub2api:zhiyongli-feature-6204d61b6`，当前env为`/data/zhiyongli/release-private/pmje24-20261201/runtime-menu.env`。Worker仍为`zhiyongli-worker:process-20261201-worktime`，容器未重建；评分、调度、队列与日历均保持。范围证据见[工作时段记录](docs/ZHIYONGLI_WORKTIME_CUTOVER_20261201.md)，当前制品和发布边界见[分支与菜单发布记录](docs/ZHIYONGLI_FEATURE_RELEASE_20261201.md)。
+
+智用力源码已归并并推送至`feature-zhiyongli`。菜单试用名单为`liyu`、`shasp`、`liuwb`，按用户名或邮箱本地段识别；三人显示个人入口，同时具备`admin`角色才显示管理入口。2026-12-01发布前核验`liuwb`为普通用户，因此当前只显示个人入口，本次没有提升任何账号角色。入口实现为`frontend/src/features/zhiyongli/menuAccess.ts`及`AppSidebar.vue`，不替代后端权限校验。
 
 - 底座固定 **Pi 1.6.1**；评审模型固定 **`deepseek-v4.1-flash-local`**，实际请求的推理强度为 **`high`**。
 - 保留 PMJE 四维，权重 **25% / 30% / 20% / 25%**，八子项、24 个质量判据。模型判断具体质量并引用证据，程序计算分项、维度、总分和评级。整维缺证不补零，四维齐备才出总分。
