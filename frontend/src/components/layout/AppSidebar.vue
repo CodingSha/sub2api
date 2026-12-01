@@ -199,6 +199,7 @@ import { sanitizeUrl } from '@/utils/url'
 import { FeatureFlags, makeSidebarFlag } from '@/utils/featureFlags'
 import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
 import { useBatchImageAccess } from '@/composables/useBatchImageAccess'
+import { zhiyongliMenuAccess } from '@/features/zhiyongli/menuAccess'
 
 interface NavItem {
   path: string
@@ -249,14 +250,8 @@ const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()
 const sidebarCollapsed = computed(() => appStore.sidebarCollapsed)
 const mobileOpen = computed(() => appStore.mobileOpen)
 const isAdmin = computed(() => authStore.isAdmin)
-const zhiyongliManagementUsers = new Set(['shasp', 'liyu'])
-const canAccessZhiyongliManagement = computed(() => {
-  if (!isAdmin.value || !authStore.user) return false
-  const identities = [authStore.user.username, authStore.user.email.split('@', 1)[0]]
-    .map(value => value.trim().toLowerCase())
-    .filter(Boolean)
-  return identities.some(identity => zhiyongliManagementUsers.has(identity))
-})
+const zhiyongliAccess = computed(() => zhiyongliMenuAccess(authStore.user))
+const canAccessZhiyongliManagement = computed(() => zhiyongliAccess.value.management)
 const sidebarNavRef = ref<HTMLElement | null>(null)
 const isDark = ref(document.documentElement.classList.contains('dark'))
 
@@ -275,6 +270,7 @@ const siteVersion = computed(() => appStore.siteVersion)
 const settingsLoaded = computed(() => appStore.publicSettingsLoaded)
 
 // 管理入口使用评审记录图标。
+const ZhiyongliPersonalIcon = { render: () => h(Icon, { name: 'lightbulb', size: 'md' }) }
 const ZhiyongliAdminIcon = { render: () => h(Icon, { name: 'clipboard', size: 'md' }) }
 
 // SVG Icon Components
@@ -757,6 +753,7 @@ function buildSelfNavItems(withDashboard: boolean): NavItem[] {
     { path: '/keys', label: t('nav.apiKeys'), icon: KeyIcon },
     { path: '/batch-image', label: t('nav.batchImage'), icon: BatchImageIcon, hideInSimpleMode: true, featureFlag: flagBatchImageAccess },
     { path: '/usage', label: t('nav.usage'), icon: ChartIcon, hideInSimpleMode: true },
+    ...zhiyongliAccess.value.personal ? [{ path: '/zhiyongli', label: '智用力', icon: ZhiyongliPersonalIcon }] : [],
     { path: '/available-channels', label: t('nav.availableChannels'), icon: ChannelIcon, hideInSimpleMode: true, featureFlag: flagAvailableChannels },
     { path: '/monitor', label: t('nav.channelStatus'), icon: SignalIcon, featureFlag: flagChannelMonitor },
     { path: '/subscriptions', label: t('nav.mySubscriptions'), icon: CreditCardIcon, hideInSimpleMode: true, featureFlag: flagSubscription },
