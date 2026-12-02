@@ -1,0 +1,177 @@
+{
+  "format_version": "zhiyongli-review-plan-v1",
+  "id": "four-dimension-example",
+  "version": "1.0.0",
+  "name": "四维任务协作示例方案",
+  "purpose": "用于验证独立方案接入；合成样例，不作为员工评分标准",
+  "status": "ready",
+  "dimensions": [
+    {
+      "code": "G",
+      "name": "目标定义",
+      "description": "评价目标定义的有据表现",
+      "weight": "1/4"
+    },
+    {
+      "code": "C",
+      "name": "协作安排",
+      "description": "评价协作安排的有据表现",
+      "weight": "1/4"
+    },
+    {
+      "code": "V",
+      "name": "结果验证",
+      "description": "评价结果验证的有据表现",
+      "weight": "1/4"
+    },
+    {
+      "code": "U",
+      "name": "能力应用",
+      "description": "评价能力应用的有据表现",
+      "weight": "1/4"
+    }
+  ],
+  "items": [
+    {
+      "code": "G1",
+      "dimension": "G",
+      "name": "目标清楚",
+      "criterion": "依据真实任务评价目标清楚",
+      "weight": "1"
+    },
+    {
+      "code": "C1",
+      "dimension": "C",
+      "name": "职责相称",
+      "criterion": "依据真实任务评价职责相称",
+      "weight": "1"
+    },
+    {
+      "code": "V1",
+      "dimension": "V",
+      "name": "核验有效",
+      "criterion": "依据真实任务评价核验有效",
+      "weight": "1"
+    },
+    {
+      "code": "U1",
+      "dimension": "U",
+      "name": "能力适配",
+      "criterion": "依据真实任务评价能力适配",
+      "weight": "1"
+    }
+  ],
+  "facets": [
+    {
+      "code": "G11",
+      "item": "G1",
+      "name": "目标定义",
+      "criterion": "本人的目标定义是否有实际依据",
+      "weight": "1",
+      "anchors": {
+        "1": "有据的实质不足",
+        "2": "基本有效",
+        "3": "充分有效"
+      }
+    },
+    {
+      "code": "C11",
+      "item": "C1",
+      "name": "协作安排",
+      "criterion": "本人的协作安排是否有实际依据",
+      "weight": "1",
+      "anchors": {
+        "1": "有据的实质不足",
+        "2": "基本有效",
+        "3": "充分有效"
+      }
+    },
+    {
+      "code": "V11",
+      "item": "V1",
+      "name": "结果验证",
+      "criterion": "本人的结果验证是否有实际依据",
+      "weight": "1",
+      "anchors": {
+        "1": "有据的实质不足",
+        "2": "基本有效",
+        "3": "充分有效"
+      }
+    },
+    {
+      "code": "U11",
+      "item": "U1",
+      "name": "能力应用",
+      "criterion": "本人的能力应用是否有实际依据",
+      "weight": "1",
+      "anchors": {
+        "1": "有据的实质不足",
+        "2": "基本有效",
+        "3": "充分有效"
+      }
+    }
+  ],
+  "levels": [
+    {
+      "id": 1,
+      "name": "实质不足",
+      "score": "40"
+    },
+    {
+      "id": 2,
+      "name": "基本有效",
+      "score": "70"
+    },
+    {
+      "id": 3,
+      "name": "充分有效",
+      "score": "90"
+    }
+  ],
+  "scoring": {
+    "algorithm": "hierarchical-v1",
+    "task_aggregation": "mean",
+    "facet_aggregation": "weighted_mean",
+    "dimension_aggregation": "weighted_mean",
+    "missing_dimensions": "require_all",
+    "minimum_coverage": "1",
+    "critical_levels": [],
+    "weekly": "period_evidence",
+    "monthly": "period_evidence",
+    "ratings": [
+      {
+        "min": "85",
+        "label": "优秀"
+      },
+      {
+        "min": "60",
+        "label": "有效"
+      },
+      {
+        "min": "0",
+        "label": "待改进"
+      }
+    ]
+  },
+  "review": {
+    "instructions": "按本方案逐任务判断，充分有效使用等级3；读取原文后保存本人事实和实际情境，判断不能代替引用。",
+    "evidence_requirements": [
+      "本人行为须有本人原文依据",
+      "AI或工具结果保留主体与阶段",
+      "缺证、不适用和技术失败分别说明"
+    ],
+    "max_tasks_per_item": 2
+  },
+  "report": {
+    "summary_instructions": "说明用户表现与适用范围，不叙述评审工具内部过程",
+    "evidence_instructions": "展示任务目标、本人行为、实际反馈及各判据引用"
+  },
+  "provenance": [
+    {
+      "path": "说明.md",
+      "sha256": "6bb597ea575a1464de9337632f579038e02e3c51800151f2105ef9bf40eaa19b",
+      "section": "独立合成接口验证案例"
+    }
+  ],
+  "decisions": []
+}

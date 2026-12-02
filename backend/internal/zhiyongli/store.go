@@ -46,7 +46,7 @@ func (s *Store) importBundle(ctx context.Context, b Bundle, actor, recheckJobID 
 	}
 	// Python检查点会排序JSON键。正式包按内容规范化摘要，重启后的键顺序变化不产生新Run。
 	for _, report := range b.Reports {
-		if report.PolicyVersions.Scale == FormalProcessReportVersion {
+		if formalProcessVersion(report.PolicyVersions.Scale) {
 			decoder := json.NewDecoder(bytes.NewReader(raw))
 			decoder.UseNumber()
 			var value any
@@ -114,7 +114,7 @@ func (s *Store) importBundle(ctx context.Context, b Bundle, actor, recheckJobID 
 			if e = json.Unmarshal(r.ProcessReport, &source); e != nil {
 				return Run{}, e
 			}
-			if source.Version == FormalProcessReportVersion && source.Source.UserID != strconv.FormatInt(uid, 10) {
+			if formalProcessVersion(source.Version) && source.Source.UserID != strconv.FormatInt(uid, 10) {
 				return Run{}, invalid("正式报告的来源人员与账户映射不一致")
 			}
 		}
@@ -367,7 +367,7 @@ func publishReportTx(ctx context.Context, tx *sql.Tx, id int64, revision int, ac
 			Version string `json:"version"`
 			Status  string `json:"status"`
 		}
-		if json.Unmarshal(r.ProcessReport, &envelope) != nil || envelope.Version != FormalProcessReportVersion || envelope.Status != "validated" {
+		if json.Unmarshal(r.ProcessReport, &envelope) != nil || !formalProcessVersion(envelope.Version) || envelope.Status != "validated" {
 			return invalid("新流程报告仍是研究候选，完成规则与页面验收后才能发布")
 		}
 		if e = r.Validate(); e != nil {

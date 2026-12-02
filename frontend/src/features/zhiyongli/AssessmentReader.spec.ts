@@ -25,8 +25,8 @@ describe('按维度阅读真实评分和案例', () => {
   it('日评保留维度真实分与缺失状态，周评继续展示综合分', async () => {
     const wrapper = mount(AssessmentReader, { props: { report: { ...report, period_type: 'day' }, periodLabel: '2026-11-18' } })
     expect(wrapper.find('.total-score').exists()).toBe(false)
-    expect(wrapper.get('svg[role="img"]').attributes('aria-label')).toContain('任务驾驭度未评分')
-    expect(wrapper.findAll('.radar-point')).toHaveLength(1)
+    expect(wrapper.get('[aria-label^="智用力能力画像"]').attributes('aria-label')).toContain('任务驾驭度未评分')
+    expect(wrapper.findAll('.bar-track>div')).toHaveLength(1)
     expect(wrapper.text()).not.toContain(report.score!)
     expect(wrapper.text()).toContain('2026-11-18')
     expect(wrapper.findAll('.dimension-score strong').map(s => s.text())).toEqual(['80.0', '—'])

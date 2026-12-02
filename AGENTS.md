@@ -114,3 +114,9 @@ sudo -n python3 /data/zhiyongli/releases/zhiyongli-worktime-20261201/observe.py
 2026-12-01 已经完成原智用力旧评分备份及授权清理，原始 AIHub 审计数据保留；接手时不再次清理旧表。当前运行如已启动，应沿用现有作业和检查点；观察命令不等于启动命令，不重复执行发布包 `start.py` 来“接手”。
 
 进度、单次授权和交接待办写入对应执行记录；主机入口、部署布局、固定业务配置或调度规则发生正式变更时，同步维护本文件，避免新会话重复猜测。
+
+## 评审方案扩展（2026-12-02）
+
+本轮新增可替换方案入口，默认PMJE配置保持。方案维度数量由作者声明，页面动态展示，不限制为四维。规范见[方案包接入规范](docs/ZHIYONGLI_PLAN_CONTRACT.md)，实现位于`tools/zhiyongli/plan/`、`rebuild/plan_agent.py`和Go的`process_plan*.go`；作者Skill在`skills/zhiyongli-review-plan/`。开发验收与交付索引见[本地验收记录](docs/ZHIYONGLI_PLAN_ACCEPTANCE_20261202.md)，后续生产发布状态另以实际发布记录为准。
+
+应用与Worker使用同一只读方案登记目录。只有显式配置`ZHIYONGLI_REVIEW_PLAN`、`ZHIYONGLI_PLAN_EFFECTIVE_WEEK`及`ZHIYONGLI_PLAN_REGISTRY`才选择新自动周期方案；旧作业继续使用原规则，不能改绑检查点。方案包不执行任意脚本；超出内置计算能力的算法须登记适配后验收。此说明不代表生产已经启用可替换方案，不能据此重启、改配置或发布生产。

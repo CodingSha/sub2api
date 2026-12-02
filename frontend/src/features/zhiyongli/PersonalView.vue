@@ -7,7 +7,7 @@
             <button v-for="option in periodOptions" :key="option.value" type="button" class="rounded-md px-4 py-2 text-sm font-medium focus-visible:outline-primary-500" :class="periodType === option.value ? 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-400' : 'text-gray-500 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-dark-700'" :aria-pressed="periodType === option.value" @click="changePeriod(option.value)">{{ option.label }}</button>
           </div>
           <Select v-if="reports.length" v-model="selectedId" :options="reportOptions" class="w-72" aria-label="选择评分周期" @change="loadReport" />
-          <RouterLink :to="{path:'/zhiyongli/rules',query:{version:report?.policy_versions.rules,period_type:periodType,aggregation:report?.policy_versions.aggregation}}" class="btn btn-secondary">评分规则</RouterLink>
+          <RouterLink v-if="!report?.process_report?.scheme" :to="{path:'/zhiyongli/rules',query:{version:report?.policy_versions.rules,period_type:periodType,aggregation:report?.policy_versions.aggregation}}" class="btn btn-secondary">评分规则</RouterLink>
         </div>
       </header>
       <LoadingSpinner v-if="loading" class="mx-auto my-12" />

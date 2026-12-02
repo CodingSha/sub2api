@@ -145,6 +145,10 @@ func (s *Store) scheduleWorktime(ctx context.Context, c ScheduleConfig, now time
 	now = now.In(tz)
 	first, _ := time.ParseInLocation("2006-01-02", c.FirstWeek, tz)
 	queue := func(kind string, start time.Time) error {
+		rule, err := planRuleForPeriod(start.Format("2006-01-02"))
+		if err != nil {
+			return err
+		}
 		for i := 0; i < len(users); i += 20 {
 			n := i + 20
 			if n > len(users) {
@@ -154,7 +158,7 @@ func (s *Store) scheduleWorktime(ctx context.Context, c ScheduleConfig, now time
 			for _, u := range users[i:n] {
 				ids = append(ids, u.UserID)
 			}
-			jobs, err := s.startProcessJobsWithScope(ctx, StartJobs{UserIDs: ids, PeriodType: kind, PeriodStart: start.Format("2006-01-02"), RulesVersion: QualityProcessRule}, c.ActorID, now, ProcessWorktimeVersion)
+			jobs, err := s.startProcessJobsWithScope(ctx, StartJobs{UserIDs: ids, PeriodType: kind, PeriodStart: start.Format("2006-01-02"), RulesVersion: rule}, c.ActorID, now, ProcessWorktimeVersion)
 			if err != nil {
 				return err
 			}
@@ -198,5 +202,15 @@ func (s *Store) scheduleWorktime(ctx context.Context, c ScheduleConfig, now time
 	}
 	week := now.AddDate(0, 0, -(int(now.Weekday())+6)%7).Format("2006-01-02")
 	result.ProcessPreparation = &ProcessPreparation{WeekStart: week, MonthStart: prepMonth, ThroughAt: now.Format(time.RFC3339), Users: users, ScopeVersion: ProcessWorktimeVersion}
+	weekRule, err := planRuleForPeriod(result.ProcessPreparation.WeekStart)
+	if err != nil {
+		return result, err
+	}
+	monthRule, err := planRuleForPeriod(result.ProcessPreparation.MonthStart)
+	if err != nil {
+		return result, err
+	}
+	result.ProcessPreparation.RulesVersions = map[string]string{"week": weekRule, "month": monthRule}
+
 	return result, nil
 }

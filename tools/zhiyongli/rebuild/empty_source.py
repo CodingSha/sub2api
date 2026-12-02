@@ -18,6 +18,11 @@ def prepare(directory, *, provisional=False):
     from .quality_rule import ITEM_CODES
     from .formal import VERSION as FORMAL_VERSION
     directory=Path(directory)
+    from ..plan.runtime import active as plan_active, frozen, REPORT_VERSION
+    is_plan=plan_active(directory)
+    if is_plan:
+        from .plan_agent import save_item,finish
+        ITEM_CODES=[i["code"] for i in frozen(directory)["items"]]
     if (directory/NOTE).exists():return verify(directory,provisional=provisional)
     if any((directory/name).exists() for name in ['run-state.json','submitted.json','production-state.json']):return None
     if json.loads((directory/'task-index.json').read_text()).get('source_records')!=0:return None
@@ -33,7 +38,7 @@ def prepare(directory, *, provisional=False):
     if not target.exists():
         with tempfile.TemporaryDirectory(prefix='.source-empty-',dir=directory) as temporary:
             staged=Path(temporary)
-            for name in ['manifest.json','task-index.json','quality-rule.json']:
+            for name in ['manifest.json','task-index.json', 'review-plan.json' if is_plan else 'quality-rule.json']:
                 shutil.copyfile(directory/name,staged/name)
             shutil.copyfile(directory/'task-index.sqlite',staged/'task-index.sqlite')
             implementation={name:file_fingerprint(Path(__file__).with_name(name))['sha256']
@@ -42,19 +47,19 @@ def prepare(directory, *, provisional=False):
             evidence=Evidence(staged)
             try:
                 for code in ITEM_CODES:
-                    save_item(staged,evidence,state(staged,evidence),dict(item_code=code,observations=[],capability_cases=[]))
+                    save_item(staged,evidence,state(staged,evidence),dict(item_code=code,observations=[]) if is_plan else dict(item_code=code,observations=[],capability_cases=[]))
                 finish(staged,evidence,state(staged,evidence),dict(summary='本次已采集并冻结的时间范围内没有可评来源记录，未调用评审模型，不生成总分或评级。',limitations=[]))
             finally:evidence.close()
             report=json.loads((staged/'report.json').read_text())
             if not provisional:
-                report.update(version=FORMAL_VERSION,status='validated',model_settings=dict(reasoning_effort='high'),
+                report.update(version=REPORT_VERSION if is_plan else FORMAL_VERSION,status='validated',model_settings=dict(reasoning_effort='high'),
                               execution_proof=dict(ledger_sha256=digest(implementation),runtime=RUNTIME,runtime_version='1',requests=0))
                 report['period']=dict(report['period'],scope_kind='production_period')
                 report.pop('sha256');report['sha256']=digest(report)
                 save(staged/'formal-report.json',report)
             save(staged/NOTE,dict(version=1,kind=RUNTIME,requests=0,provisional=provisional,
                 files={name:file_fingerprint(staged/name)['sha256'] for name in
-                       ['manifest.json','task-index.json','submitted.json','report.json','implementation-manifest.json']+
+                       ['manifest.json','task-index.json','submitted.json','report.json','implementation-manifest.json']+(['review-plan.json'] if is_plan else [])+
                        ([] if provisional else ['formal-report.json'])}))
             staged.rename(target)
     save(directory/NOTE,json.loads((target/NOTE).read_text()))
@@ -70,7 +75,7 @@ def verify(directory, *, provisional=None):
         raise ValueError('空来源不能隐藏既有模型执行')
     for name,signature in note['files'].items():
         if file_fingerprint(target/name)['sha256']!=signature:raise ValueError('空来源完成证明已改变')
-    for name in ['manifest.json','task-index.json']:
+    for name in ['manifest.json','task-index.json']+(['review-plan.json'] if (directory/'review-plan.json').exists() else []):
         if file_fingerprint(directory/name)['sha256']!=note['files'][name]:raise ValueError('空来源检查点已改变')
     evidence=Evidence(directory)
     try:

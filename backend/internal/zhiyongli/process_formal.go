@@ -19,7 +19,11 @@ const FormalProcessRule = "pmje8-quality-aspects-20261129.1"
 const QualityProcessRule = "pmje24-task-quality-20261130.1"
 
 func IsProcessRule(rule string) bool {
-	return rule == FormalProcessRule || rule == QualityProcessRule
+	if rule == FormalProcessRule || rule == QualityProcessRule {
+		return true
+	}
+	_, _, err := registeredReviewPlan(rule)
+	return err == nil
 }
 
 //go:embed process-rule-20261129.json

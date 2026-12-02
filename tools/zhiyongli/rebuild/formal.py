@@ -27,7 +27,9 @@ def build(directory, *, closing_directory=None, provisional=False):
         raise ValueError('报告不是本次已核候选')
     original = copy.deepcopy(report)
     from .quality_rule import active, rubric as quality_rubric
-    expected = quality_rubric() if active(directory) else rubric(ASPECT_CANDIDATE)
+    from ..plan.runtime import active as plan_active, frozen, rubric as plan_rubric, REPORT_VERSION
+    is_plan=plan_active(directory)
+    expected = plan_rubric(frozen(directory)) if is_plan else quality_rubric() if active(directory) else rubric(ASPECT_CANDIDATE)
     if report['rule'] != expected or report['sha256'] != digest({k: v for k, v in report.items() if k != 'sha256'}):
         raise ValueError('规则或报告正文已改变')
     current = directory
@@ -64,7 +66,10 @@ def build(directory, *, closing_directory=None, provisional=False):
     period = report['period']
     options = dict(source_complete=True, expected_items=[row['item_code'] for row in expected['items']])
     is_month = period['start'][8:10] == '01' and period['end'][8:10] == '01'
-    if active(directory):
+    if is_plan:
+        from .plan_report import verify
+        calculation=verify(directory,report,candidate)
+    elif active(directory):
         from .task_quality_scores import aggregate
         calculation = aggregate(report['items'],source_complete=report['coverage']['source_complete'],is_month=is_month)['calculation']
     else:
@@ -79,7 +84,7 @@ def build(directory, *, closing_directory=None, provisional=False):
         if not active(directory):raise ValueError('封口复用只支持当前逐任务质量规则')
         from .closure_reuse import close_report
         report = close_report(report, directory, Path(closing_directory), ledger)
-    report.update(version=VERSION, status='validated', model_settings=dict(reasoning_effort='high'),
+    report.update(version=REPORT_VERSION if is_plan else VERSION, status='validated', model_settings=dict(reasoning_effort='high'),
                   execution_proof=dict(ledger_sha256=digest(ledger), runtime='pi', runtime_version='1.6.1',
                                        requests=ledger['cumulative_requests']))
     if repair:

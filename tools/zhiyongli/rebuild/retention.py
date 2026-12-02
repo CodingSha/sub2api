@@ -17,7 +17,7 @@ from .timeline import digest
 from .worktime import VERSION, TZ
 
 ROOTS = (Path('/state'), Path('/data/zhiyongli/state/pmje24'))
-BUCKET = re.compile(r'(week|month)-(\d{4}-\d{2}-\d{2})-r([1-9]\d*)-'+re.escape(VERSION))
+BUCKET = re.compile(r'(week|month)-(\d{4}-\d{2}-\d{2})-r([1-9]\d*)-'+re.escape(VERSION)+r'(-plan[0-9a-f]{16})?')
 FACT = re.compile(r'(week|month)-\d{4}-\d{2}-\d{2}\.json')
 META = ('manifest.json', 'production-state.json', 'resume-parent.json', 'closure-reuse.json',
         'finish-replay.json', 'fact-revision-parent.json', 'review-inheritance.json', 'derived-period.json')
@@ -130,15 +130,15 @@ def queue_roots(root,items):
     seeds=set();active=set();queue=read(root/'preparation-queue.json')
     # 队列最新轮次与待续作业总是保留，不能拿完成时间代替依赖判断。
     for key,entry in queue.items():
-        match=re.fullmatch(r'(week|month)-(\d{4}-\d{2}-\d{2})-(\d+)-'+re.escape(VERSION),key)
+        match=re.fullmatch(r'(week|month)-(\d{4}-\d{2}-\d{2})-(\d+)-'+re.escape(VERSION)+r'(-plan[0-9a-f]{16})?',key)
         if not match:continue
         if entry.get('pending_directory'):
             target=reference(root,entry['pending_directory']);seeds.add(target)
-            expected=root/'preparation'/f'{match[1]}-{match[2]}-r{entry["pending_round"]}-{VERSION}'/match[3]
+            expected=root/'preparation'/f'{match[1]}-{match[2]}-r{entry["pending_round"]}-{VERSION}{match[4] or ""}'/match[3]
             if target!=expected:raise ValueError('队列待续目录与周期身份不符')
             if target not in items or not items[target]['completed']:active.add(target)
         if entry.get('completed_round'):
-            seeds.add(root/'preparation'/f'{match[1]}-{match[2]}-r{entry["completed_round"]}-{VERSION}'/match[3])
+            seeds.add(root/'preparation'/f'{match[1]}-{match[2]}-r{entry["completed_round"]}-{VERSION}{match[4] or ""}'/match[3])
     return seeds,active
 
 

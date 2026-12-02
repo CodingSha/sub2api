@@ -1,0 +1,180 @@
+[
+  {
+    "name": "四维基本有效周分",
+    "judgments": [
+      {
+        "task_id": "synthetic-task",
+        "facet_code": "G11",
+        "state": "scored",
+        "level": 2
+      },
+      {
+        "task_id": "synthetic-task",
+        "facet_code": "C11",
+        "state": "scored",
+        "level": 2
+      },
+      {
+        "task_id": "synthetic-task",
+        "facet_code": "V11",
+        "state": "scored",
+        "level": 2
+      },
+      {
+        "task_id": "synthetic-task",
+        "facet_code": "U11",
+        "state": "scored",
+        "level": 2
+      }
+    ],
+    "source_complete": true,
+    "is_month": false,
+    "expected": {
+      "exact": "70",
+      "score": "70.0",
+      "rating": null
+    }
+  },
+  {
+    "name": "充分有效月评级",
+    "judgments": [
+      {
+        "task_id": "synthetic-task",
+        "facet_code": "G11",
+        "state": "scored",
+        "level": 3
+      },
+      {
+        "task_id": "synthetic-task",
+        "facet_code": "C11",
+        "state": "scored",
+        "level": 3
+      },
+      {
+        "task_id": "synthetic-task",
+        "facet_code": "V11",
+        "state": "scored",
+        "level": 3
+      },
+      {
+        "task_id": "synthetic-task",
+        "facet_code": "U11",
+        "state": "scored",
+        "level": 3
+      }
+    ],
+    "source_complete": true,
+    "is_month": true,
+    "expected": {
+      "exact": "90",
+      "score": "90.0",
+      "rating": "优秀"
+    }
+  },
+  {
+    "name": "全部缺证无分",
+    "judgments": [
+      {
+        "task_id": "synthetic-task",
+        "facet_code": "G11",
+        "state": "unobservable",
+        "level": null
+      },
+      {
+        "task_id": "synthetic-task",
+        "facet_code": "C11",
+        "state": "unobservable",
+        "level": null
+      },
+      {
+        "task_id": "synthetic-task",
+        "facet_code": "V11",
+        "state": "unobservable",
+        "level": null
+      },
+      {
+        "task_id": "synthetic-task",
+        "facet_code": "U11",
+        "state": "unobservable",
+        "level": null
+      }
+    ],
+    "source_complete": true,
+    "is_month": false,
+    "expected": {
+      "exact": null,
+      "score": null,
+      "status": "observation_only"
+    }
+  },
+  {
+    "name": "不适用无分",
+    "judgments": [
+      {
+        "task_id": "synthetic-task",
+        "facet_code": "G11",
+        "state": "not_applicable",
+        "level": null
+      },
+      {
+        "task_id": "synthetic-task",
+        "facet_code": "C11",
+        "state": "not_applicable",
+        "level": null
+      },
+      {
+        "task_id": "synthetic-task",
+        "facet_code": "V11",
+        "state": "not_applicable",
+        "level": null
+      },
+      {
+        "task_id": "synthetic-task",
+        "facet_code": "U11",
+        "state": "not_applicable",
+        "level": null
+      }
+    ],
+    "source_complete": true,
+    "is_month": true,
+    "expected": {
+      "exact": null,
+      "rating": null
+    }
+  },
+  {
+    "name": "采集未完成不发布",
+    "judgments": [
+      {
+        "task_id": "synthetic-task",
+        "facet_code": "G11",
+        "state": "scored",
+        "level": 3
+      },
+      {
+        "task_id": "synthetic-task",
+        "facet_code": "C11",
+        "state": "scored",
+        "level": 3
+      },
+      {
+        "task_id": "synthetic-task",
+        "facet_code": "V11",
+        "state": "scored",
+        "level": 3
+      },
+      {
+        "task_id": "synthetic-task",
+        "facet_code": "U11",
+        "state": "scored",
+        "level": 3
+      }
+    ],
+    "source_complete": false,
+    "is_month": false,
+    "expected": {
+      "exact": null,
+      "status": "data_pending"
+    }
+  }
+]

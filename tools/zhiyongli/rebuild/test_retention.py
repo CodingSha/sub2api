@@ -159,5 +159,19 @@ class RetentionTests(unittest.TestCase):
         try:self.assertEqual(read_memory(with_memory),memory_before)
         finally:with_memory.close()
 
+    def test_scheme_queue_protects_latest_preparation_without_touching_pmje(self):
+        legacy=self.prepared(1);self.queue(1)
+        old=self.prepared(2);new=self.prepared(3)
+        suffix='-plan'+'a'*16
+        for path in [old,new]:path.parent.rename(path.parent.with_name(path.parent.name+suffix))
+        old=old.parent.with_name(old.parent.name+suffix)/'1';new=new.parent.with_name(new.parent.name+suffix)/'1'
+        for path in [old,new]:save(path/'production-state.json',dict(state='completed',execution_directory=str(path)))
+        queue=json.loads((self.root/'preparation-queue.json').read_text())
+        queue['week-2026-11-30-1-'+VERSION+suffix]=dict(completed_round=3)
+        save(self.root/'preparation-queue.json',queue)
+        preview=retention.cleanup(self.root)
+        self.assertEqual(preview['removable'],[str(old)])
+        self.assertTrue(new.exists());self.assertTrue(legacy.exists())
+
 
 def read_json(path):return json.loads(path.read_text())

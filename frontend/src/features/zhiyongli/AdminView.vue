@@ -42,7 +42,7 @@
           </HelpTooltip>
         </template>
         <template #cell-rating="{row}">{{ row.period_type === 'week' || row.score_status === 'observation_only' || row.score_status === 'no_activity' ? '—' : row.rating === null ? '待评级' : row.rating }}</template>
-        <template v-for="code in dimensionCodes" :key="code" #[`cell-${code}`]="{row}"><span class="tabular-nums">{{ row.dimensions.find((d: Dimension) => d.code === code)?.score ?? '—' }}</span></template>
+        <template v-for="dimension in displayDimensions" :key="dimension.key" #[`cell-${dimension.key}`]="{row}"><span class="tabular-nums">{{ row.dimensions.find((d: Dimension) => d.code === dimension.code && d.name === dimension.name)?.score ?? '—' }}</span></template>
         <template #cell-publication_status="{row}"><span class="badge" :class="row.publication_status === 'published' ? 'badge-success' : 'badge-gray'">{{ statusText[row.publication_status as keyof typeof statusText] }}</span></template>
         <template #cell-actions="{row}"><button class="text-sm text-primary-700 dark:text-primary-400" @click="openReport(row.id)">查看</button></template>
         <template #empty><p class="text-sm">没有符合条件的评分结果</p></template>
@@ -102,7 +102,7 @@ import ScoreExplanation from './ScoreExplanation.vue'
 import ReviewJobs from './ReviewJobs.vue'
 import { listReports, getReport, listRuns, importResults, publishReport, batchPublishReports, startDayRecheck, periodLabel, statusText, type Dimension, type Report, type ReviewJob, type Run } from './api'
 import Pagination from '@/components/common/Pagination.vue'
-import { dimensionNames, scoreNeedsAttention, scoreStatusLabel } from './reportPresentation'
+import { scoreNeedsAttention, scoreStatusLabel } from './reportPresentation'
 const app = useAppStore()
 const tabs=[{value:'reports',label:'评分结果'},{value:'jobs',label:'评审进度'},{value:'runs',label:'接入记录'}]
 const startOpen=ref(false)
@@ -112,20 +112,20 @@ const sortOptions=computed(()=>[
   {value:'period_desc',label:'日期从新到旧'},{value:'period_asc',label:'日期从旧到新'},
   {value:'email_asc',label:'成员 A–Z'},{value:'email_desc',label:'成员 Z–A'},
   ...(periodType.value==='day'?[]:[{value:'score_desc',label:'综合评分从高到低'},{value:'score_asc',label:'综合评分从低到高'}]),
-  ...['P','M','J','E'].flatMap(code=>[{value:`${code}_desc`,label:`${dimensionNames[code]}从高到低`},{value:`${code}_asc`,label:`${dimensionNames[code]}从低到高`}])
+  ...displayDimensions.value.flatMap(d=>[{value:`${d.code}_desc`,label:`${d.name}从高到低`},{value:`${d.code}_asc`,label:`${d.name}从低到高`}])
 ])
 const reports=ref<Report[]>([]),runs=ref<Run[]>([]),loading=ref(false),error=ref(''),fileInput=ref<HTMLInputElement|null>(null),importing=ref(false)
 const detail=ref<Report|null>(null),detailOpen=ref(false),detailLoading=ref(false),detailError=ref(''),publishing=ref(false)
 const confirmRecheck=ref(false),rechecking=ref(false),recheckError=ref(''),jobSearch=ref('')
-const canRecheck=computed(()=>detail.value?.process_report?.version==='zhiyongli-process-report-20261129.3'&&detail.value.publication_status!=='superseded')
+const canRecheck=computed(()=>!!detail.value && ['zhiyongli-process-report-20261129.3','zhiyongli-plan-report-v1'].includes(detail.value?.process_report?.version ?? '')&&detail.value.publication_status!=='superseded')
 const preparingBatch=ref(false),batchPublishing=ref(false),batchOpen=ref(false),batchError=ref(''),batchStart=ref(''),batchCandidates=ref<Report[]>([])
 const batchPeriods=computed(()=>[...new Set(batchCandidates.value.map(report=>report.period_start))].map(start=>({value:start,label:periodLabel(batchCandidates.value.find(report=>report.period_start===start)!)})))
 const batchReports=computed(()=>batchCandidates.value.filter(report=>report.period_start===batchStart.value))
 const batchScoredCount=computed(()=>batchReports.value.filter(report=>report.score!==null).length)
 const periodOptions=[{value:'week',label:'周评分'},{value:'month',label:'月评级'}]
 const statusOptions=[{value:'',label:'当前结果'},{value:'draft',label:'待发布'},{value:'published',label:'已发布'},{value:'superseded',label:'历史版本'}]
-const dimensionCodes = ['P','M','J','E']
-const columns=computed(()=>[{key:'user_email',label:'成员'},{key:'period_start',label:'周期'},{key:'score',label:periodType.value==='day'?'评审状态':'总分',class:'text-right'},...(periodType.value==='month'?[{key:'rating',label:'月评级'}]:[]),...dimensionCodes.map(code=>({key:code,label:dimensionNames[code],class:'text-right'})),{key:'publication_status',label:'发布状态'},{key:'actions',label:'操作'}])
+const displayDimensions = computed(()=>Array.from(new Map(reports.value.flatMap(r=>r.dimensions).map(d=>[`${d.code}:${d.name}`,{...d,key:`dimension-${d.code}-${d.name}`}])).values()))
+const columns=computed(()=>[{key:'user_email',label:'成员'},{key:'period_start',label:'周期'},{key:'score',label:periodType.value==='day'?'评审状态':'总分',class:'text-right'},...(periodType.value==='month'?[{key:'rating',label:'月评级'}]:[]),...displayDimensions.value.map(d=>({key:d.key,label:d.name,class:'text-right'})),{key:'publication_status',label:'发布状态'},{key:'actions',label:'操作'}])
 const runColumns=[{key:'source_name',label:'评测来源'},{key:'report_count',label:'报告份数',class:'text-right tabular-nums'},{key:'created_at',label:'接入时间'},{key:'digest',label:'结果校验值'}]
 let request=0,detailRequest=0
 async function load(){const current=++request;loading.value=true;error.value='';try{if(activeTab.value==='reports'){const data=await listReports(true,{period_type:periodType.value,period_start:periodStart.value,publication_status:status.value,search:search.value,page:page.value,sort:sort.value});if(current===request){reports.value=data.items;total.value=data.total}}else if(activeTab.value==='runs'){const data=await listRuns(page.value);if(current===request){runs.value=data.items;total.value=data.total}}}catch(e){if(current===request)error.value=(e as {message:string}).message}finally{if(current===request)loading.value=false}}

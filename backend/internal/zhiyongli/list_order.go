@@ -1,5 +1,10 @@
 package zhiyongli
 
+import (
+	"regexp"
+	"strings"
+)
+
 // reportOrder 只接受登记的排序键，先对完整查询结果排序再分页；缺失评分始终排最后。
 func reportOrder(f Filter) (string, error) {
 	orders := map[string]string{
@@ -19,7 +24,8 @@ func reportOrder(f Filter) (string, error) {
 		if f.Sort == "score_"+direction && f.PeriodType != "day" {
 			return "NULLIF(r.body->>'score','')::numeric " + dir + " NULLS LAST,r.period_start DESC,r.id DESC", nil
 		}
-		for _, code := range []string{"P", "M", "J", "E"} {
+		code := strings.TrimSuffix(f.Sort, "_"+direction)
+		if regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,39}$`).MatchString(code) {
 			if f.Sort == code+"_"+direction {
 				return "(SELECT NULLIF(d->>'score','')::numeric FROM jsonb_array_elements(COALESCE(NULLIF(r.body->'dimensions','null'::jsonb),'[]'::jsonb)) d WHERE d->>'code'='" + code + "') " + dir + " NULLS LAST,r.period_start DESC,r.id DESC", nil
 			}

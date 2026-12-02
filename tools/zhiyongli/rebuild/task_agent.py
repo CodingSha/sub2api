@@ -20,6 +20,8 @@ VERSION='zhiyongli-pi-task-agent-20261129.1'
 
 
 def definition(directory):
+    from ..plan.runtime import active as plan_active,frozen,rubric as plan_rubric
+    if plan_active(directory):return plan_rubric(frozen(directory))
     from .quality_rule import active,rubric as quality_rubric
     return quality_rubric() if active(directory) else rubric(ASPECT_CANDIDATE)
 
@@ -29,7 +31,7 @@ def request_budget(directory):
     if not path.exists():return None
     native=json.loads(path.read_text());used=native.get('resume_requests',0)+native['requests']
     return dict(used=used,limit=native['request_limit'],remaining=native['request_limit']-used,
-        next='至少预留12次请求完成八项和最终提交；剩余20次以内优先处置已有事实，缺证保留真实状态。')
+        next=f'至少预留{len(definition(directory)["items"])+4}次请求完成各项和最终提交；优先处置已有事实。')
 
 
 def state(directory,evidence):
@@ -45,18 +47,20 @@ def reading(evidence,operation,args):
         empty_meaning='采集成功后的空周期不等于采集失败；没有本人依据时保留可评依据不足，不补零。')
     if evidence.manifest.get('period',{}).get('worktime_scope'):
         collection['time_scope_note']='只评价法定工作日08:00—18:00的请求过程；context_only记录是历史重传，只保存为background，不当作本期新行为。采集时间不证明内嵌消息发生时间。'
-    reserve=2*(8-sum(item['state'] not in {'data_pending','needs_review'} for item in saved['items']))+4
+    reserve=2*(len(definition(evidence.directory)['items'])-sum(item['state'] not in {'data_pending','needs_review'} for item in saved['items']))+4
     if operation in {'catalog','context','record','memory','changes'} and budget and budget['remaining']<=reserve:
         return dict(records=[],phase='assessment',remaining_requests=budget['remaining'],reserved_requests=reserve,
             next='取证阶段已封口。先read_saved_progress，用已保存事实完成剩余八项；确无依据才定向search。不把预算不足写成员工缺证。')
     if operation=='overview':
         fields(args,())
         rule=definition(evidence.directory)
-        if 'quality_facets' in rule:
+        if 'quality_facets' in rule and 'plan' not in rule:
             # 模型只需当前判据及边界；完整版本正文仍保存在报告中，不挤占单页读取容量。
             rule={key:rule[key] for key in ('rule_id','weights','level_scores','quality_facets','boundaries')} | {
                 'items':[dict(item_code=row['item_code'],name=row['name'],criterion=row['criterion'])
                          for row in definition(evidence.directory)['items']]}
+        if 'plan' in rule:
+            rule={k:rule[k] for k in ('rule_id','name','version','weights')} | {'items':[dict(item_code=i['item_code'],dimension_code=i['dimension_code'],name=i['name']) for i in definition(evidence.directory)['items']], 'next':'先read_plan_rules(cursor=0)，按next_cursor读取全部冻结方案后才能保存判断。'}
         public=dict(index=json.loads((evidence.directory/'task-index.json').read_text()),period=evidence.manifest['period'],
                     collection=collection,
                     rubric=rule,execution_budget=request_budget(evidence.directory),records=[])
@@ -203,7 +207,7 @@ def save_task(directory,evidence,saved,args):
             # 新规则允许继续补读同一任务；已评分的任务头与既有事实保持原样。
             from .quality_rule import active
             same_header = {k:v for k,v in task.items() if k!='process'} == {k:v for k,v in original.items() if k!='process'}
-            if not active(directory) or not same_header:
+            if not (active(directory) or (directory/'review-plan.json').exists()) or not same_header:
                 raise ValueError('已用于评分的任务不能改写；新规则仅可追加未评分事实')
     attrs={row['event_id']:row for row in current['analysis']['input_attributions']}
     for row in args['input_attributions']:

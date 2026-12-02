@@ -1,0 +1,968 @@
+{
+  "user_email": "synthetic@example.invalid",
+  "period_type": "week",
+  "period_start": "2026-11-30",
+  "period_end": "2026-12-07",
+  "score_status": "scored",
+  "score_reason": "合成验收报告，检查范围明确，不属于真实员工评分。",
+  "exact": "70",
+  "score": "70.0",
+  "rating": null,
+  "policy_versions": {
+    "scale": "zhiyongli-plan-report-v1",
+    "aggregation": "plan:variable-5-fixture@1.0.0",
+    "rating": "plan:variable-5-fixture@1.0.0",
+    "rules": "plan:variable-5-fixture@1.0.0",
+    "review": "not_independently_verified"
+  },
+  "dimensions": [
+    {
+      "code": "D1",
+      "name": "评价维度1",
+      "exact": "70",
+      "score": "70.0"
+    },
+    {
+      "code": "D2",
+      "name": "评价维度2",
+      "exact": "70",
+      "score": "70.0"
+    },
+    {
+      "code": "D3",
+      "name": "评价维度3",
+      "exact": "70",
+      "score": "70.0"
+    },
+    {
+      "code": "D4",
+      "name": "评价维度4",
+      "exact": "70",
+      "score": "70.0"
+    },
+    {
+      "code": "D5",
+      "name": "评价维度5",
+      "exact": "70",
+      "score": "70.0"
+    }
+  ],
+  "items": [
+    {
+      "item_code": "item1",
+      "name": "目标清楚",
+      "state": "scored",
+      "exact": "70",
+      "score": "70.0",
+      "reason": "已保存1条任务判据判断。",
+      "criterion": "依据真实任务评价目标清楚",
+      "necessary_gap": false,
+      "components": [],
+      "period_states": {},
+      "evidence": [],
+      "limitations": []
+    },
+    {
+      "item_code": "item2",
+      "name": "目标清楚",
+      "state": "scored",
+      "exact": "70",
+      "score": "70.0",
+      "reason": "已保存1条任务判据判断。",
+      "criterion": "依据真实任务评价目标清楚",
+      "necessary_gap": false,
+      "components": [],
+      "period_states": {},
+      "evidence": [],
+      "limitations": []
+    },
+    {
+      "item_code": "item3",
+      "name": "目标清楚",
+      "state": "scored",
+      "exact": "70",
+      "score": "70.0",
+      "reason": "已保存1条任务判据判断。",
+      "criterion": "依据真实任务评价目标清楚",
+      "necessary_gap": false,
+      "components": [],
+      "period_states": {},
+      "evidence": [],
+      "limitations": []
+    },
+    {
+      "item_code": "item4",
+      "name": "目标清楚",
+      "state": "scored",
+      "exact": "70",
+      "score": "70.0",
+      "reason": "已保存1条任务判据判断。",
+      "criterion": "依据真实任务评价目标清楚",
+      "necessary_gap": false,
+      "components": [],
+      "period_states": {},
+      "evidence": [],
+      "limitations": []
+    },
+    {
+      "item_code": "item5",
+      "name": "目标清楚",
+      "state": "scored",
+      "exact": "70",
+      "score": "70.0",
+      "reason": "已保存1条任务判据判断。",
+      "criterion": "依据真实任务评价目标清楚",
+      "necessary_gap": false,
+      "components": [],
+      "period_states": {},
+      "evidence": [],
+      "limitations": []
+    }
+  ],
+  "limitations": [
+    "合成测试"
+  ],
+  "source_digest": "5af280eec0fb456711b034efbf9f18be065b8cb1a16d2f5b3809d0f5855cc0af",
+  "gap_dispositions": [],
+  "coverage": [],
+  "process_report": {
+    "version": "zhiyongli-plan-report-v1",
+    "status": "validated",
+    "model": "deepseek-v4.1-flash-local",
+    "period": {
+      "start": "2026-11-30T00:00:00+08:00",
+      "end": "2026-12-07T00:00:00+08:00",
+      "scope_kind": "production_period",
+      "excluded_service_key_ids": [
+        179,
+        230
+      ],
+      "excluded_request_count": 0,
+      "timestamp_basis": "audit_capture",
+      "worktime_scope": {
+        "version": "process-worktime-20261201.1",
+        "calendar_sha256": "9f265afa65b4203f388b20408c1f9ac9bad53e4683a9a0a2129ebc1e5fb16140",
+        "timezone": "Asia/Shanghai",
+        "start_time": "08:00:00",
+        "end_time": "18:00:00",
+        "boundary": "[start,end)",
+        "working_dates": [
+          "2026-11-30",
+          "2026-12-01",
+          "2026-12-02",
+          "2026-12-03",
+          "2026-12-04"
+        ],
+        "history_policy": "latest_input_first_observed_v1"
+      }
+    },
+    "summary": "合成验收报告，检查范围明确，不属于真实员工评分。",
+    "calculation": {
+      "version": "plan:variable-5-fixture@1.0.0",
+      "status": "scored",
+      "exact": "70",
+      "score": "70.0",
+      "rating": null,
+      "dimensions": [
+        {
+          "code": "D1",
+          "exact": "70",
+          "score": "70.0",
+          "necessary_gap": false,
+          "scored_items": 1
+        },
+        {
+          "code": "D2",
+          "exact": "70",
+          "score": "70.0",
+          "necessary_gap": false,
+          "scored_items": 1
+        },
+        {
+          "code": "D3",
+          "exact": "70",
+          "score": "70.0",
+          "necessary_gap": false,
+          "scored_items": 1
+        },
+        {
+          "code": "D4",
+          "exact": "70",
+          "score": "70.0",
+          "necessary_gap": false,
+          "scored_items": 1
+        },
+        {
+          "code": "D5",
+          "exact": "70",
+          "score": "70.0",
+          "necessary_gap": false,
+          "scored_items": 1
+        }
+      ],
+      "covered_weight": "1",
+      "missing_dimensions": []
+    },
+    "rule": {
+      "rule_id": "plan:variable-5-fixture@1.0.0",
+      "sha256": "77143ee378404b212a45e337433f7259b34ec23a14080f00c086a635fafedf78",
+      "name": "5维合成验收方案",
+      "version": "1.0.0",
+      "weights": {
+        "D1": "1/5",
+        "D2": "1/5",
+        "D3": "1/5",
+        "D4": "1/5",
+        "D5": "1/5"
+      },
+      "items": [
+        {
+          "item_code": "item1",
+          "dimension_code": "D1",
+          "name": "目标清楚",
+          "criterion": "依据真实任务评价目标清楚"
+        },
+        {
+          "item_code": "item2",
+          "dimension_code": "D2",
+          "name": "目标清楚",
+          "criterion": "依据真实任务评价目标清楚"
+        },
+        {
+          "item_code": "item3",
+          "dimension_code": "D3",
+          "name": "目标清楚",
+          "criterion": "依据真实任务评价目标清楚"
+        },
+        {
+          "item_code": "item4",
+          "dimension_code": "D4",
+          "name": "目标清楚",
+          "criterion": "依据真实任务评价目标清楚"
+        },
+        {
+          "item_code": "item5",
+          "dimension_code": "D5",
+          "name": "目标清楚",
+          "criterion": "依据真实任务评价目标清楚"
+        }
+      ],
+      "quality_facets": {
+        "facet1": {
+          "item_code": "item1",
+          "name": "目标定义",
+          "criterion": "本人的目标定义是否有实际依据",
+          "anchors": {
+            "1": "有据的实质不足",
+            "2": "基本有效",
+            "3": "充分有效"
+          }
+        },
+        "facet2": {
+          "item_code": "item2",
+          "name": "目标定义",
+          "criterion": "本人的目标定义是否有实际依据",
+          "anchors": {
+            "1": "有据的实质不足",
+            "2": "基本有效",
+            "3": "充分有效"
+          }
+        },
+        "facet3": {
+          "item_code": "item3",
+          "name": "目标定义",
+          "criterion": "本人的目标定义是否有实际依据",
+          "anchors": {
+            "1": "有据的实质不足",
+            "2": "基本有效",
+            "3": "充分有效"
+          }
+        },
+        "facet4": {
+          "item_code": "item4",
+          "name": "目标定义",
+          "criterion": "本人的目标定义是否有实际依据",
+          "anchors": {
+            "1": "有据的实质不足",
+            "2": "基本有效",
+            "3": "充分有效"
+          }
+        },
+        "facet5": {
+          "item_code": "item5",
+          "name": "目标定义",
+          "criterion": "本人的目标定义是否有实际依据",
+          "anchors": {
+            "1": "有据的实质不足",
+            "2": "基本有效",
+            "3": "充分有效"
+          }
+        }
+      },
+      "plan": {
+        "format_version": "zhiyongli-review-plan-v1",
+        "id": "variable-5-fixture",
+        "version": "1.0.0",
+        "name": "5维合成验收方案",
+        "purpose": "用于验证独立方案接入；合成样例，不作为员工评分标准",
+        "status": "ready",
+        "dimensions": [
+          {
+            "code": "D1",
+            "name": "评价维度1",
+            "description": "评价目标定义的有据表现",
+            "weight": "1/5"
+          },
+          {
+            "code": "D2",
+            "name": "评价维度2",
+            "description": "评价目标定义的有据表现",
+            "weight": "1/5"
+          },
+          {
+            "code": "D3",
+            "name": "评价维度3",
+            "description": "评价目标定义的有据表现",
+            "weight": "1/5"
+          },
+          {
+            "code": "D4",
+            "name": "评价维度4",
+            "description": "评价目标定义的有据表现",
+            "weight": "1/5"
+          },
+          {
+            "code": "D5",
+            "name": "评价维度5",
+            "description": "评价目标定义的有据表现",
+            "weight": "1/5"
+          }
+        ],
+        "items": [
+          {
+            "code": "item1",
+            "dimension": "D1",
+            "name": "目标清楚",
+            "criterion": "依据真实任务评价目标清楚",
+            "weight": "1"
+          },
+          {
+            "code": "item2",
+            "dimension": "D2",
+            "name": "目标清楚",
+            "criterion": "依据真实任务评价目标清楚",
+            "weight": "1"
+          },
+          {
+            "code": "item3",
+            "dimension": "D3",
+            "name": "目标清楚",
+            "criterion": "依据真实任务评价目标清楚",
+            "weight": "1"
+          },
+          {
+            "code": "item4",
+            "dimension": "D4",
+            "name": "目标清楚",
+            "criterion": "依据真实任务评价目标清楚",
+            "weight": "1"
+          },
+          {
+            "code": "item5",
+            "dimension": "D5",
+            "name": "目标清楚",
+            "criterion": "依据真实任务评价目标清楚",
+            "weight": "1"
+          }
+        ],
+        "facets": [
+          {
+            "code": "facet1",
+            "item": "item1",
+            "name": "目标定义",
+            "criterion": "本人的目标定义是否有实际依据",
+            "weight": "1",
+            "anchors": {
+              "1": "有据的实质不足",
+              "2": "基本有效",
+              "3": "充分有效"
+            }
+          },
+          {
+            "code": "facet2",
+            "item": "item2",
+            "name": "目标定义",
+            "criterion": "本人的目标定义是否有实际依据",
+            "weight": "1",
+            "anchors": {
+              "1": "有据的实质不足",
+              "2": "基本有效",
+              "3": "充分有效"
+            }
+          },
+          {
+            "code": "facet3",
+            "item": "item3",
+            "name": "目标定义",
+            "criterion": "本人的目标定义是否有实际依据",
+            "weight": "1",
+            "anchors": {
+              "1": "有据的实质不足",
+              "2": "基本有效",
+              "3": "充分有效"
+            }
+          },
+          {
+            "code": "facet4",
+            "item": "item4",
+            "name": "目标定义",
+            "criterion": "本人的目标定义是否有实际依据",
+            "weight": "1",
+            "anchors": {
+              "1": "有据的实质不足",
+              "2": "基本有效",
+              "3": "充分有效"
+            }
+          },
+          {
+            "code": "facet5",
+            "item": "item5",
+            "name": "目标定义",
+            "criterion": "本人的目标定义是否有实际依据",
+            "weight": "1",
+            "anchors": {
+              "1": "有据的实质不足",
+              "2": "基本有效",
+              "3": "充分有效"
+            }
+          }
+        ],
+        "levels": [
+          {
+            "id": 1,
+            "name": "实质不足",
+            "score": "40"
+          },
+          {
+            "id": 2,
+            "name": "基本有效",
+            "score": "70"
+          },
+          {
+            "id": 3,
+            "name": "充分有效",
+            "score": "90"
+          }
+        ],
+        "scoring": {
+          "algorithm": "hierarchical-v1",
+          "task_aggregation": "mean",
+          "facet_aggregation": "weighted_mean",
+          "dimension_aggregation": "weighted_mean",
+          "missing_dimensions": "require_all",
+          "minimum_coverage": "1",
+          "critical_levels": [],
+          "weekly": "period_evidence",
+          "monthly": "period_evidence",
+          "ratings": [
+            {
+              "min": "85",
+              "label": "优秀"
+            },
+            {
+              "min": "60",
+              "label": "有效"
+            },
+            {
+              "min": "0",
+              "label": "待改进"
+            }
+          ]
+        },
+        "review": {
+          "instructions": "按本方案逐任务判断，充分有效使用等级3；读取原文后保存本人事实和实际情境，判断不能代替引用。",
+          "evidence_requirements": [
+            "本人行为须有本人原文依据",
+            "AI或工具结果保留主体与阶段",
+            "缺证、不适用和技术失败分别说明"
+          ],
+          "max_tasks_per_item": 2
+        },
+        "report": {
+          "summary_instructions": "说明用户表现与适用范围，不叙述评审工具内部过程",
+          "evidence_instructions": "展示任务目标、本人行为、实际反馈及各判据引用"
+        },
+        "provenance": [
+          {
+            "path": "docs/ZHIYONGLI_PLAN_CONTRACT.md",
+            "sha256": "412025fadf89b999c5568117f50150c30e97a53940a40ca82366637795b52bef",
+            "section": "首版合同与独立接口验证样例"
+          }
+        ],
+        "decisions": []
+      }
+    },
+    "items": [
+      {
+        "item_code": "item1",
+        "dimension_code": "D1",
+        "state": "scored",
+        "score": 70.0,
+        "necessary_gap": false,
+        "blocking": false,
+        "summary": "已保存1条任务判据判断。",
+        "band_reason": "按本方案声明的任务、判据、子项权重及缺口政策计算。",
+        "adjacent_band_reason": null,
+        "assessments": [],
+        "linked_items": [],
+        "limitations": [],
+        "quality_score": {
+          "version": "plan:variable-5-fixture@1.0.0",
+          "exact": "70",
+          "score": "70.0",
+          "level_scores": {
+            "1": 40.0,
+            "2": 70.0,
+            "3": 90.0
+          },
+          "facets": [
+            {
+              "code": "facet1",
+              "item": "item1",
+              "exact": "70",
+              "score": "70.0",
+              "necessary_gap": false,
+              "observed_tasks": 1,
+              "eligible_tasks": 1,
+              "unobservable_tasks": 0,
+              "not_applicable_tasks": 0,
+              "name": "目标定义",
+              "criterion": "本人的目标定义是否有实际依据",
+              "minimum": null,
+              "maximum": null
+            }
+          ],
+          "observations": [
+            {
+              "task_id": "t1",
+              "facet_code": "facet1",
+              "state": "scored",
+              "level": 2,
+              "reason": "合成请求明确任务和范围，符合基本有效锚点",
+              "fact_ids": [
+                "t1:p1"
+              ],
+              "context_fact_ids": [],
+              "evidence_state": "sufficient",
+              "evidence_note": "引用合成请求原文，仅验收合同",
+              "limitations": [],
+              "task_title": "合成验收配置核对",
+              "case_ids": [],
+              "responsibility": null,
+              "refs": [
+                "c06761704194a056dcb9e"
+              ],
+              "level_name": "基本有效",
+              "score": "70"
+            }
+          ]
+        },
+        "name": "目标清楚",
+        "criterion": "依据真实任务评价目标清楚"
+      },
+      {
+        "item_code": "item2",
+        "dimension_code": "D2",
+        "state": "scored",
+        "score": 70.0,
+        "necessary_gap": false,
+        "blocking": false,
+        "summary": "已保存1条任务判据判断。",
+        "band_reason": "按本方案声明的任务、判据、子项权重及缺口政策计算。",
+        "adjacent_band_reason": null,
+        "assessments": [],
+        "linked_items": [],
+        "limitations": [],
+        "quality_score": {
+          "version": "plan:variable-5-fixture@1.0.0",
+          "exact": "70",
+          "score": "70.0",
+          "level_scores": {
+            "1": 40.0,
+            "2": 70.0,
+            "3": 90.0
+          },
+          "facets": [
+            {
+              "code": "facet2",
+              "item": "item2",
+              "exact": "70",
+              "score": "70.0",
+              "necessary_gap": false,
+              "observed_tasks": 1,
+              "eligible_tasks": 1,
+              "unobservable_tasks": 0,
+              "not_applicable_tasks": 0,
+              "name": "目标定义",
+              "criterion": "本人的目标定义是否有实际依据",
+              "minimum": null,
+              "maximum": null
+            }
+          ],
+          "observations": [
+            {
+              "task_id": "t1",
+              "facet_code": "facet2",
+              "state": "scored",
+              "level": 2,
+              "reason": "合成请求明确任务和范围，符合基本有效锚点",
+              "fact_ids": [
+                "t1:p1"
+              ],
+              "context_fact_ids": [],
+              "evidence_state": "sufficient",
+              "evidence_note": "引用合成请求原文，仅验收合同",
+              "limitations": [],
+              "task_title": "合成验收配置核对",
+              "case_ids": [],
+              "responsibility": null,
+              "refs": [
+                "c06761704194a056dcb9e"
+              ],
+              "level_name": "基本有效",
+              "score": "70"
+            }
+          ]
+        },
+        "name": "目标清楚",
+        "criterion": "依据真实任务评价目标清楚"
+      },
+      {
+        "item_code": "item3",
+        "dimension_code": "D3",
+        "state": "scored",
+        "score": 70.0,
+        "necessary_gap": false,
+        "blocking": false,
+        "summary": "已保存1条任务判据判断。",
+        "band_reason": "按本方案声明的任务、判据、子项权重及缺口政策计算。",
+        "adjacent_band_reason": null,
+        "assessments": [],
+        "linked_items": [],
+        "limitations": [],
+        "quality_score": {
+          "version": "plan:variable-5-fixture@1.0.0",
+          "exact": "70",
+          "score": "70.0",
+          "level_scores": {
+            "1": 40.0,
+            "2": 70.0,
+            "3": 90.0
+          },
+          "facets": [
+            {
+              "code": "facet3",
+              "item": "item3",
+              "exact": "70",
+              "score": "70.0",
+              "necessary_gap": false,
+              "observed_tasks": 1,
+              "eligible_tasks": 1,
+              "unobservable_tasks": 0,
+              "not_applicable_tasks": 0,
+              "name": "目标定义",
+              "criterion": "本人的目标定义是否有实际依据",
+              "minimum": null,
+              "maximum": null
+            }
+          ],
+          "observations": [
+            {
+              "task_id": "t1",
+              "facet_code": "facet3",
+              "state": "scored",
+              "level": 2,
+              "reason": "合成请求明确任务和范围，符合基本有效锚点",
+              "fact_ids": [
+                "t1:p1"
+              ],
+              "context_fact_ids": [],
+              "evidence_state": "sufficient",
+              "evidence_note": "引用合成请求原文，仅验收合同",
+              "limitations": [],
+              "task_title": "合成验收配置核对",
+              "case_ids": [],
+              "responsibility": null,
+              "refs": [
+                "c06761704194a056dcb9e"
+              ],
+              "level_name": "基本有效",
+              "score": "70"
+            }
+          ]
+        },
+        "name": "目标清楚",
+        "criterion": "依据真实任务评价目标清楚"
+      },
+      {
+        "item_code": "item4",
+        "dimension_code": "D4",
+        "state": "scored",
+        "score": 70.0,
+        "necessary_gap": false,
+        "blocking": false,
+        "summary": "已保存1条任务判据判断。",
+        "band_reason": "按本方案声明的任务、判据、子项权重及缺口政策计算。",
+        "adjacent_band_reason": null,
+        "assessments": [],
+        "linked_items": [],
+        "limitations": [],
+        "quality_score": {
+          "version": "plan:variable-5-fixture@1.0.0",
+          "exact": "70",
+          "score": "70.0",
+          "level_scores": {
+            "1": 40.0,
+            "2": 70.0,
+            "3": 90.0
+          },
+          "facets": [
+            {
+              "code": "facet4",
+              "item": "item4",
+              "exact": "70",
+              "score": "70.0",
+              "necessary_gap": false,
+              "observed_tasks": 1,
+              "eligible_tasks": 1,
+              "unobservable_tasks": 0,
+              "not_applicable_tasks": 0,
+              "name": "目标定义",
+              "criterion": "本人的目标定义是否有实际依据",
+              "minimum": null,
+              "maximum": null
+            }
+          ],
+          "observations": [
+            {
+              "task_id": "t1",
+              "facet_code": "facet4",
+              "state": "scored",
+              "level": 2,
+              "reason": "合成请求明确任务和范围，符合基本有效锚点",
+              "fact_ids": [
+                "t1:p1"
+              ],
+              "context_fact_ids": [],
+              "evidence_state": "sufficient",
+              "evidence_note": "引用合成请求原文，仅验收合同",
+              "limitations": [],
+              "task_title": "合成验收配置核对",
+              "case_ids": [],
+              "responsibility": null,
+              "refs": [
+                "c06761704194a056dcb9e"
+              ],
+              "level_name": "基本有效",
+              "score": "70"
+            }
+          ]
+        },
+        "name": "目标清楚",
+        "criterion": "依据真实任务评价目标清楚"
+      },
+      {
+        "item_code": "item5",
+        "dimension_code": "D5",
+        "state": "scored",
+        "score": 70.0,
+        "necessary_gap": false,
+        "blocking": false,
+        "summary": "已保存1条任务判据判断。",
+        "band_reason": "按本方案声明的任务、判据、子项权重及缺口政策计算。",
+        "adjacent_band_reason": null,
+        "assessments": [],
+        "linked_items": [],
+        "limitations": [],
+        "quality_score": {
+          "version": "plan:variable-5-fixture@1.0.0",
+          "exact": "70",
+          "score": "70.0",
+          "level_scores": {
+            "1": 40.0,
+            "2": 70.0,
+            "3": 90.0
+          },
+          "facets": [
+            {
+              "code": "facet5",
+              "item": "item5",
+              "exact": "70",
+              "score": "70.0",
+              "necessary_gap": false,
+              "observed_tasks": 1,
+              "eligible_tasks": 1,
+              "unobservable_tasks": 0,
+              "not_applicable_tasks": 0,
+              "name": "目标定义",
+              "criterion": "本人的目标定义是否有实际依据",
+              "minimum": null,
+              "maximum": null
+            }
+          ],
+          "observations": [
+            {
+              "task_id": "t1",
+              "facet_code": "facet5",
+              "state": "scored",
+              "level": 2,
+              "reason": "合成请求明确任务和范围，符合基本有效锚点",
+              "fact_ids": [
+                "t1:p1"
+              ],
+              "context_fact_ids": [],
+              "evidence_state": "sufficient",
+              "evidence_note": "引用合成请求原文，仅验收合同",
+              "limitations": [],
+              "task_title": "合成验收配置核对",
+              "case_ids": [],
+              "responsibility": null,
+              "refs": [
+                "c06761704194a056dcb9e"
+              ],
+              "level_name": "基本有效",
+              "score": "70"
+            }
+          ]
+        },
+        "name": "目标清楚",
+        "criterion": "依据真实任务评价目标清楚"
+      }
+    ],
+    "tasks": [
+      {
+        "id": "t1",
+        "title": "合成验收配置核对",
+        "goal": "核对配置并限制为只读",
+        "goal_state": "observed",
+        "goal_refs": [
+          "c06761704194a056dcb9e"
+        ],
+        "process": [
+          {
+            "id": "t1:p1",
+            "subject": "person_instruction",
+            "evidence_stage": "current_instruction",
+            "text": "要求只检查配置差异",
+            "refs": [
+              "c06761704194a056dcb9e"
+            ]
+          }
+        ],
+        "outcome": "没有可证明外部变更或本人验收",
+        "outcome_refs": [],
+        "limitations": [
+          "合成测试不代表员工评分"
+        ]
+      }
+    ],
+    "citations": {
+      "c06761704194a056dcb9e": {
+        "id": "c06761704194a056dcb9e",
+        "record_id": "r1",
+        "protocol_role": "user",
+        "kind": "text",
+        "attribution": "person_instruction",
+        "captured_at": "2026-11-30 09:00:00+08",
+        "occurred_at": null,
+        "timestamp_basis": "audit_capture",
+        "quote": "请检查配置差异，只输出核对清单，不修改文件。",
+        "observation": null,
+        "context": {
+          "start": 0,
+          "end": 22,
+          "total_chars": 22,
+          "text": "请检查配置差异，只输出核对清单，不修改文件。",
+          "complete": true
+        },
+        "proof": {
+          "event_id": "188d4a3e0872fd043174a1addb9438c1c515a7e49646733ed32b3849eaafe6fc",
+          "span_id": "L1",
+          "record_alias": "r1",
+          "start": 0,
+          "end": 22,
+          "quote": "请检查配置差异，只输出核对清单，不修改文件。",
+          "offset_unit": "unicode_codepoints",
+          "body_sha256": "ad747855959b64b78ca300c5ce7aabfd3de6175a88dfcbd7d8616ce9517a7651",
+          "source": {
+            "request_row": 1,
+            "capture_id": 1,
+            "request_id": "12",
+            "side": "request",
+            "frame_index": 0,
+            "pointer": "",
+            "frame_sha256": "ad747855959b64b78ca300c5ce7aabfd3de6175a88dfcbd7d8616ce9517a7651",
+            "representation": "string_value"
+          }
+        },
+        "limitations": [
+          "该条采集记录未包含完整对话。"
+        ]
+      }
+    },
+    "coverage": {
+      "frozen_records": 2,
+      "fact_records": 1,
+      "unprocessed_records": 1,
+      "source_complete": true,
+      "all_facts_ready": true,
+      "task_package": {
+        "version": "zhiyongli-task-index-20261129.1",
+        "case_id": "5af280eec0fb456711b034efbf9f18be065b8cb1a16d2f5b3809d0f5855cc0af",
+        "source_records": 2,
+        "candidate_inputs": 1,
+        "unique_input_texts": 1,
+        "control_hint_texts": 0,
+        "full_text_search": "all_candidate_input_texts",
+        "limitation": "导航合并相同正文以减少重复阅读，不据此合并任务、行为或本人归属；AI与工具原文可按请求/会话/时间邻接补读。",
+        "analyzed_tasks": 1,
+        "evidence_records": 1,
+        "all_records_indexed": true,
+        "all_records_deeply_read": false
+      }
+    },
+    "limitations": [
+      "合成测试"
+    ],
+    "semantic_validation": "not_independently_verified",
+    "source": {
+      "user_id": "12",
+      "case_id": "5af280eec0fb456711b034efbf9f18be065b8cb1a16d2f5b3809d0f5855cc0af",
+      "candidate_sha256": "9abf8bc4fc061289331818175134c8ffb9c0e14867dd4aa82b919991cd2abab9",
+      "implementation_manifest_sha256": "89185daf3091d3ebfaa3df20e9c389fc4f39b99e90da871461288d66cc5af8e5"
+    },
+    "dimension_names": {
+      "D1": "评价维度1",
+      "D2": "评价维度2",
+      "D3": "评价维度3",
+      "D4": "评价维度4",
+      "D5": "评价维度5"
+    },
+    "scheme": {
+      "id": "variable-5-fixture",
+      "version": "1.0.0",
+      "name": "5维合成验收方案",
+      "sha256": "77143ee378404b212a45e337433f7259b34ec23a14080f00c086a635fafedf78"
+    },
+    "model_settings": {
+      "reasoning_effort": "high"
+    },
+    "execution_proof": {
+      "ledger_sha256": "c40ca444eb3e94a9114927d265c9f2214901805be138da672ccc7fed2031b288",
+      "runtime": "pi",
+      "runtime_version": "1.6.1",
+      "requests": 1
+    },
+    "sha256": "b2e63e07e34764da9698f40baa820dd32474518b20b254a2b2696b0a0001260d"
+  }
+}

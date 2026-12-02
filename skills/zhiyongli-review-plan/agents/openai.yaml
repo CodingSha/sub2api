@@ -1,0 +1,4 @@
+interface:
+  display_name: "智用力评审方案设计与接入"
+  short_description: "保留原维度设计，审查规则、补全来源与样例，生成标准方案包"
+  default_prompt: "使用 $zhiyongli-review-plan 阅读当前工作区的评审方案，输出来源可追溯的接入缺口、候选方案包和作者待确认事项；保留原文件。"

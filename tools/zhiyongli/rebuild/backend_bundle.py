@@ -5,6 +5,7 @@ from datetime import date
 from pathlib import Path
 from .formal import VERSION as FORMAL_VERSION
 from .publication_view import publication_report
+from ..plan.runtime import REPORT_VERSION as PLAN_VERSION
 
 
 DIMENSION_NAMES = {'P': '提示词质量', 'M': '任务驾驭度', 'J': '判断核验', 'E': '使用效率'}
@@ -21,7 +22,7 @@ def _text_score(value):
 
 
 def convert(report, *, user_email):
-    if report.get('version') not in {'zhiyongli-process-report-20261127.1', 'zhiyongli-process-report-20261128.2', FORMAL_VERSION}:
+    if report.get('version') not in {'zhiyongli-process-report-20261127.1', 'zhiyongli-process-report-20261128.2', FORMAL_VERSION, PLAN_VERSION}:
         raise ValueError('不是登记的新流程报告版本')
     if report.get('model') != 'deepseek-v4.1-flash-local':
         raise ValueError('报告模型不是固定评审模型')
@@ -36,12 +37,13 @@ def convert(report, *, user_email):
         raise ValueError('仅支持完整周或自然月报告')
     calculation = report.get('calculation') or {}
     dimensions = calculation.get('dimensions')
-    if not isinstance(dimensions, list) or len(dimensions) != 4:
+    if not isinstance(dimensions, list) or not dimensions or (report['version']!=PLAN_VERSION and len(dimensions)!=4):
         raise ValueError('报告缺少四维计算结果')
-    if {row.get('code') for row in dimensions} != set(DIMENSION_NAMES):
+    names=report['dimension_names'] if report['version']==PLAN_VERSION else DIMENSION_NAMES
+    if {row.get('code') for row in dimensions} != set(names):
         raise ValueError('报告四维编号不符合PMJE合同')
     # 外层沿用Go Dimension合同；统计字段仍逐字保留在process_report正文。
-    dimensions = [dict(code=row['code'], name=DIMENSION_NAMES[row['code']],
+    dimensions = [dict(code=row['code'], name=names[row['code']],
                        exact=_text_score(row.get('exact')), score=_text_score(row.get('score')))
                   for row in dimensions]
     items = []
@@ -80,7 +82,7 @@ def convert(report, *, user_email):
             'scale': report.get('version'),
             # 早期研究/分片阅读报告未声明计算版本；保留明确的未版本化状态，不把判据版本冒充计算版本。
             'aggregation': calculation['version'] if 'version' in calculation else 'unversioned_research_calculation',
-            'rating': 'pmje-exact-60-70-80-90' if report['version'] == FORMAL_VERSION else 'research_candidate',
+            'rating': report['rule']['rule_id'] if report['version']==PLAN_VERSION else 'pmje-exact-60-70-80-90' if report['version'] == FORMAL_VERSION else 'research_candidate',
             'rules': (report.get('rule') or {}).get('rule_id', ''),
             'review': report.get('semantic_validation', ''),
         },

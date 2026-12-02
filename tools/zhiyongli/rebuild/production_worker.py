@@ -181,7 +181,7 @@ def process(db,job,state,source_dsn,runner,excluded,send,import_candidate):
 def tick(db,state,source_dsn,runner,excluded,send,import_candidate):
     from psycopg.rows import dict_row
     jobs=db.cursor(row_factory=dict_row).execute('''SELECT j.*,u.email AS user_email FROM zhiyongli_jobs j
-        JOIN users u ON u.id=j.user_id WHERE j.rules_version IN (%s,%s) AND j.state IN ('queued','running','failed')
+        JOIN users u ON u.id=j.user_id WHERE (j.rules_version IN (%s,%s) OR j.rules_version LIKE 'plan:%%') AND j.state IN ('queued','running','failed')
         ORDER BY CASE WHEN j.state='failed' THEN 1 ELSE 0 END,
         CASE WHEN j.period_type='week' THEN 0 ELSE 1 END,j.period_start,j.id''',(RULE,LEGACY_RULE)).fetchall()
     for job in jobs:
@@ -224,16 +224,21 @@ def preparation(plan,state,source_dsn,runner,excluded,*,bootstrap_only=False):
         if number is None:continue
         if bootstrap_only and (kind!='week' or number!=1):continue
         for user in plan['users']:
-            identity=f"{kind}-{start}-{user['user_id']}"+(f'-{VERSION}' if worktime else '');entry=queue.get(identity,{})
+            rule=plan.get('rules_versions',{}).get(kind,RULE)
+            suffix=('-plan'+digest(rule)[:16]) if rule.startswith('plan:') else ''
+            identity=f"{kind}-{start}-{user['user_id']}"+(f'-{VERSION}' if worktime else '')+suffix;entry=queue.get(identity,{})
             if entry.get('completed_round')==number or entry.get('not_before',0)>stamp:continue
             candidates.append((entry.get('last_attempted_at',0),0 if kind=='week' else 1,
                 int(user['user_id']),identity,entry,kind,start,end,user,number))
     for _,_,_,identity,entry,kind,start,end,user,number in sorted(candidates):
         pending_round=entry.get('pending_round',number);bucket=f'{kind}-{start}-r{pending_round}'+(f'-{VERSION}' if worktime else '')
+        rule=plan.get('rules_versions',{}).get(kind,RULE)
+        suffix=('-plan'+digest(rule)[:16]) if rule.startswith('plan:') else ''
+        bucket+=suffix
         root=Path(entry['pending_directory']) if entry.get('pending_directory') else state/'preparation'/bucket/str(user['user_id'])
         failed=state/'preparation-errors'/bucket/(str(user['user_id'])+'.json')
         require_space(state)
-        job=dict(user_id=user['user_id'],user_email=user['user_email'],period_type=kind,period_start=start.isoformat(),period_end=end.isoformat())
+        job=dict(user_id=user['user_id'],user_email=user['user_email'],period_type=kind,period_start=start.isoformat(),period_end=end.isoformat(),rules_version=rule)
         if worktime:
             job['worktime_scope']=contract(start,end)
             if kind=='week':job['through_date']=str(working_dates(start,end)[pending_round-1])

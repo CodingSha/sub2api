@@ -764,6 +764,11 @@ func (r *Result) validateProcessReport() error {
 	if err := json.Unmarshal(r.ProcessReport, &report); err != nil {
 		return invalid("新流程报告必须是JSON对象")
 	}
+	var planVersion string
+	if json.Unmarshal(report["version"], &planVersion) == nil && planVersion == PlanProcessReportVersion {
+		return r.validatePlanProcess(report)
+	}
+
 	required := []string{"version", "status", "model", "period", "summary", "calculation", "rule", "items", "tasks", "citations", "coverage", "source", "sha256"}
 	for _, key := range required {
 		if _, ok := report[key]; !ok {

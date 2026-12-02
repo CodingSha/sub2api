@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -73,8 +74,8 @@ func (s *Store) StartReportRecheck(ctx context.Context, id, actor int64) (Job, e
 	}
 	defer tx.Rollback()
 	var userID int64
-	var start, end, status string
-	if err = tx.QueryRowContext(ctx, `SELECT user_id,period_start::text,period_end::text,publication_status FROM zhiyongli_reports WHERE id=$1`, id).Scan(&userID, &start, &end, &status); err != nil {
+	var start, end, status, originalRule string
+	if err = tx.QueryRowContext(ctx, `SELECT user_id,period_start::text,period_end::text,publication_status,COALESCE(body->'policy_versions'->>'rules','') FROM zhiyongli_reports WHERE id=$1`, id).Scan(&userID, &start, &end, &status, &originalRule); err != nil {
 		return Job{}, err
 	}
 	if status != "draft" && status != "published" {
@@ -116,8 +117,15 @@ func (s *Store) StartReportRecheck(ctx context.Context, id, actor int64) (Job, e
 	if !allowed {
 		return Job{}, invalid("账户不在当前个人评审范围")
 	}
+	rule := QualityProcessRule
+	if strings.HasPrefix(originalRule, "plan:") {
+		if !IsProcessRule(originalRule) {
+			return Job{}, invalid("原方案不再登记，不能切换规则复评")
+		}
+		rule = originalRule
+	}
 	query := `SELECT ` + jobFields + ` FROM zhiyongli_jobs j JOIN users u ON u.id=j.user_id WHERE `
-	j, err := scanJob(tx.QueryRowContext(ctx, query+`j.user_id=$1 AND j.period_type=$2 AND j.period_start=$3::date AND j.rules_version=$4 AND j.recheck_report_id IS NOT NULL AND j.state IN ('queued','running')`, userID, kind, start, QualityProcessRule))
+	j, err := scanJob(tx.QueryRowContext(ctx, query+`j.user_id=$1 AND j.period_type=$2 AND j.period_start=$3::date AND j.rules_version=$4 AND j.recheck_report_id IS NOT NULL AND j.state IN ('queued','running')`, userID, kind, start, rule))
 	if err == nil {
 		return j, tx.Commit()
 	}
@@ -132,7 +140,7 @@ func (s *Store) StartReportRecheck(ctx context.Context, id, actor int64) (Job, e
 	err = tx.QueryRowContext(ctx, `WITH next_job AS (SELECT nextval(pg_get_serial_sequence('zhiyongli_jobs','id')) AS id)
         INSERT INTO zhiyongli_jobs(id,user_id,period_type,period_start,period_end,rules_version,created_by,scope_key,recheck_report_id,message)
         SELECT id,$1,$2,$3::date,$4::date,$5,$6,$7 || ':recheck:' || id::text,$8,'等待重新采集完整周期来源'
-        FROM next_job RETURNING id`, userID, kind, start, end, QualityProcessRule, actor, scope, id).Scan(&jobID)
+        FROM next_job RETURNING id`, userID, kind, start, end, rule, actor, scope, id).Scan(&jobID)
 	if err != nil {
 		return Job{}, err
 	}
@@ -253,6 +261,10 @@ func (s *Store) scheduleFormal(ctx context.Context, c ScheduleConfig, now time.T
 	now = now.In(tz)
 	first, _ := time.ParseInLocation("2006-01-02", c.FirstWeek, tz)
 	queue := func(kind string, start time.Time) error {
+		rule, err := planRuleForPeriod(start.Format("2006-01-02"))
+		if err != nil {
+			return err
+		}
 		for i := 0; i < len(users); i += 20 {
 			last := i + 20
 			if last > len(users) {
@@ -262,7 +274,7 @@ func (s *Store) scheduleFormal(ctx context.Context, c ScheduleConfig, now time.T
 			for _, u := range users[i:last] {
 				ids = append(ids, u.UserID)
 			}
-			jobs, err := s.startProcessJobsWithScope(ctx, StartJobs{UserIDs: ids, PeriodType: kind, PeriodStart: start.Format("2006-01-02"), RulesVersion: QualityProcessRule}, c.ActorID, now, FormalProcessScope)
+			jobs, err := s.startProcessJobsWithScope(ctx, StartJobs{UserIDs: ids, PeriodType: kind, PeriodStart: start.Format("2006-01-02"), RulesVersion: rule}, c.ActorID, now, FormalProcessScope)
 			if err != nil {
 				return err
 			}
@@ -289,5 +301,15 @@ func (s *Store) scheduleFormal(ctx context.Context, c ScheduleConfig, now time.T
 		prepareMonth = ""
 	}
 	result.ProcessPreparation = &ProcessPreparation{WeekStart: now.AddDate(0, 0, -(int(now.Weekday())+6)%7).Format("2006-01-02"), MonthStart: prepareMonth, ThroughAt: now.Format(time.RFC3339), Users: users}
+	weekRule, err := planRuleForPeriod(result.ProcessPreparation.WeekStart)
+	if err != nil {
+		return result, err
+	}
+	monthRule, err := planRuleForPeriod(result.ProcessPreparation.MonthStart)
+	if err != nil {
+		return result, err
+	}
+	result.ProcessPreparation.RulesVersions = map[string]string{"week": weekRule, "month": monthRule}
+
 	return result, nil
 }

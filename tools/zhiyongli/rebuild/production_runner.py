@@ -94,7 +94,7 @@ def recover(parent, target, attempt, *, authorized=False,request_limit=None,cont
 def _prepare_recovery(parent, target, attempt, used, native, authorized):
     content=['manifest.json','quality-rule.json','task-index.json','task-index.sqlite','task-agent-staged.json',
         'task-reading-progress.json','pending-task-facts.json','prior-task-memory.json','execution-budget.json',
-        'assessment-pending.json','execution-policy.json']
+        'assessment-pending.json','execution-policy.json','review-plan.json']
     files={}
     for name in content:
         source=parent/name
@@ -128,7 +128,8 @@ class ProductionRunner:
 
     def _launch(self,directory,slot):
         from .quality_rule import active
-        contract='quality_agent_contract.cjs' if active(directory) else 'task_agent_contract.cjs'
+        contract=('plan_agent_contract.cjs' if (directory/'review-plan.json').exists() else
+                  'quality_agent_contract.cjs' if active(directory) else 'task_agent_contract.cjs')
         command=[os.environ.get('ZHIYONGLI_NODE') or shutil.which('node') or 'node',
             str(self.repository/'tools/zhiyongli/rebuild/pi_probe.mjs'),'--runtime',str(self.runtime),
             '--model-config',str(self.model_config),'--output',str(directory),
@@ -152,18 +153,21 @@ class ProductionRunner:
         # 所有入口共享同一锁。恢复检查、生成及正式封装在锁内完成。
         with local_lock(self.model_slot) as slot:
             from .empty_source import NOTE as EMPTY_NOTE, prepare as prepare_empty, verify as verify_empty
-            if (directory/EMPTY_NOTE).exists():return verify_empty(directory,provisional=provisional)
             # 新执行绑定最终质量规则；既有检查点和历史完成回执不静默升级。
             from .quality_rule import VERSION, active
             from .rules import ASPECT_CANDIDATE
             selected=rules_version or VERSION
-            if selected not in {VERSION,ASPECT_CANDIDATE}:
-                raise Incomplete('作业规则版本未登记')
+            if selected.startswith('plan:'):
+                from ..plan.runtime import bind
+                bind(directory,selected)
+            elif (directory/'review-plan.json').exists() or selected not in {VERSION,ASPECT_CANDIDATE}:
+                raise Incomplete('作业规则版本未登记或与冻结方案不符')
             if (directory/'quality-rule.json').exists() and (not active(directory) or selected!=VERSION):
                 raise Incomplete('作业与检查点规则不一致')
             if not (directory/'run-state.json').exists() and not (directory/'quality-rule.json').exists() and selected==VERSION:
                 save(directory/'quality-rule.json',dict(rule_id=VERSION))
-            if selected==VERSION and (directory/'task-index.json').exists():
+            if (directory/EMPTY_NOTE).exists():return verify_empty(directory,provisional=provisional)
+            if (selected==VERSION or selected.startswith('plan:')) and (directory/'task-index.json').exists():
                 empty=prepare_empty(directory,provisional=provisional)
                 if empty is not None:return empty
             from .closure_reuse import NOTE, build as reused_report, prepare as reuse

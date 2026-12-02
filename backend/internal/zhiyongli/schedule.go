@@ -23,11 +23,12 @@ type DailyPreparation struct {
 	Users       []PreparationTarget `json:"users"`
 }
 type ProcessPreparation struct {
-	ScopeVersion string              `json:"scope_version,omitempty"`
-	WeekStart    string              `json:"week_start"`
-	MonthStart   string              `json:"month_start"`
-	ThroughAt    string              `json:"through_at"`
-	Users        []PreparationTarget `json:"users"`
+	RulesVersions map[string]string   `json:"rules_versions,omitempty"`
+	ScopeVersion  string              `json:"scope_version,omitempty"`
+	WeekStart     string              `json:"week_start"`
+	MonthStart    string              `json:"month_start"`
+	ThroughAt     string              `json:"through_at"`
+	Users         []PreparationTarget `json:"users"`
 }
 type ScheduleResult struct {
 	Enabled            bool                `json:"enabled"`

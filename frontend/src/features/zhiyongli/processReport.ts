@@ -33,6 +33,7 @@ export interface ProcessBehavior {
 }
 export interface ProcessItem {
   item_code: string
+  dimension_code?: string
   name: string
   criterion: string
   state: 'scored' | 'no_opportunity' | 'unobservable' | 'unattributed' | 'needs_review' | 'data_pending' | 'linked'
@@ -49,6 +50,7 @@ export interface ProcessItem {
   quality_score?: QualityScore
 }
 export interface QualityScore {
+  score?:string|null
   version: string
   exact: string | null
   level_scores: Record<string, number>
@@ -62,7 +64,7 @@ export interface QualityScore {
     excellence?: { baseline: string; baseline_refs: string[]; improvement: string; why_exceptional: string; source_id: string; quote: string } | null
   }[]
 }
-export interface QualityFacetRule { item_code: string; name: string; criterion: string; anchors: string[] }
+export interface QualityFacetRule { item_code: string; name: string; criterion: string; anchors: string[] | Record<string,string> }
 export interface EfficiencyCase {
   id: string
   task: string
@@ -112,7 +114,8 @@ export interface ProcessReviewDisposition {
   item_code: string
 }
 export interface ProcessReport {
-  version: 'zhiyongli-process-report-20261127.1' | 'zhiyongli-process-report-20261128.2' | 'zhiyongli-process-report-20261129.3'
+  version: 'zhiyongli-plan-report-v1' | 'zhiyongli-process-report-20261127.1' | 'zhiyongli-process-report-20261128.2' | 'zhiyongli-process-report-20261129.3'
+  scheme?: { id: string; version: string; name: string; sha256: string }
   status: 'research_candidate' | 'approved' | 'validated'
   model: 'deepseek-v4.1-flash-local'
   period: { start: string; end: string; scope_kind: 'study_batch' | 'production_period'; timestamp_basis: 'audit_capture' }
@@ -126,7 +129,7 @@ export interface ProcessReport {
     rating: string | null
     dimensions: { code: string; score: string | null; exact: string | null; scored_items: number; necessary_gap: boolean }[]
   }
-  rule: { rule_id: string; sha256: string; items: { item_code: string; name: string; criterion: string }[]; quality_facets?: Record<string, QualityFacetRule>; weights?: Record<string, string> }
+  rule: { rule_id: string; sha256: string; items: { item_code: string; dimension_code?: string; name: string; criterion: string }[]; plan?: ReviewPlan; quality_facets?: Record<string, QualityFacetRule>; weights?: Record<string, string> }
   items: ProcessItem[]
   tasks: ProcessTask[]
   citations: Record<string, ProcessCitation>
@@ -236,4 +239,22 @@ export function scoreCalculation(values: (string | null)[], score: string | numb
 export function weightPercentage(weight: string): number {
   const [numerator, denominator = '1'] = weight.split('/')
   return Number(numerator) * 100 / Number(denominator)
+}
+
+export interface ReviewPlan {
+  dimensions: { code:string; name:string; weight:string }[]
+  items: { code:string; dimension:string; weight:string }[]
+  facets: { code:string; item:string; weight:string }[]
+  scoring: { task_aggregation:string; facet_aggregation:string; dimension_aggregation:string; missing_dimensions:string; minimum_coverage:string }
+}
+export function itemInDimension(item:{item_code:string;dimension_code?:string},code:string,scheme=false) {
+  return scheme ? item.dimension_code===code : item.item_code.startsWith(code)
+}
+export function aggregationFormula(values:{exact:string|null;weight:string}[],method:string,score:string|number|null,gap=false) {
+  const observed=values.filter(v=>v.exact!==null)
+  if(score===null || !observed.length)return null
+  if(gap || method==='minimum')return `最低值（${observed.map(v=>v.exact).join('，')}）≈ ${score} 分`
+  if(method==='median')return `中位数（${observed.map(v=>v.exact).join('，')}）≈ ${score} 分`
+  if(method==='mean')return scoreCalculation(observed.map(v=>v.exact),score)
+  return `［${observed.map(v=>`（${v.exact}）×（${v.weight}）`).join(' + ')}］÷［${observed.map(v=>v.weight).join(' + ')}］≈ ${score} 分`
 }

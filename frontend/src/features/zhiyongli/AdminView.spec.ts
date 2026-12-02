@@ -11,7 +11,7 @@ vi.mock('./api', async () => ({
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showSuccess: vi.fn() }) }))
 
 it('管理员只展示周评分和月评级，并从进度打开过程报告', async () => {
-  const report = { id: 19, user_email: 'person@example.test', period_type: 'week', score: '77.6', period_start: '2026-11-16', period_end: '2026-11-23', publication_status: 'published', policy_versions: { rules: 'pmje24-task-quality-20261130.1' }, process_report: { version: 'zhiyongli-process-report-20261129.3' } } as Report
+  const report = { id: 19, dimensions: [{code:'X',name:'自定义维度',score:'77.6',exact:'388/5'},{code:'Y',name:'第二维度',score:'75.0',exact:'75'},{code:'Z',name:'第三维度',score:'70.0',exact:'70'}], user_email: 'person@example.test', period_type: 'week', score: '77.6', period_start: '2026-11-16', period_end: '2026-11-23', publication_status: 'published', policy_versions: { rules: 'pmje24-task-quality-20261130.1' }, process_report: { version: 'zhiyongli-process-report-20261129.3' } } as Report
   vi.mocked(listReports).mockResolvedValue({ items: [report], total: 1, page: 1, pages: 1, page_size: 20 })
   vi.mocked(getReport).mockResolvedValue(report)
   vi.mocked(startDayRecheck).mockRejectedValueOnce(new Error('该账户不在参评范围'))
@@ -24,6 +24,8 @@ it('管理员只展示周评分和月评级，并从进度打开过程报告', a
   } } })
   const click = (label: string) => wrapper.findAll('button').find(button => button.text() === label)!.trigger('click')
   await flushPromises()
+  expect(wrapper.text()).toContain('自定义维度')
+  expect(wrapper.text()).not.toContain('提示词质量')
   expect(wrapper.text()).toContain('周评分')
   expect(wrapper.text()).not.toContain('日评分')
   expect(wrapper.get('.table-score').text()).toBe('77.6')

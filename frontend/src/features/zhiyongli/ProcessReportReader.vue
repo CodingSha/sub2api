@@ -2,6 +2,7 @@
   <article class="process-report">
     <header class="report-overview">
       <div class="period-row"><span>{{ report.period.start.slice(0, 10) }} — {{ lastDay }}</span><span class="review-status" :class="{ 'review-completed': report.status === 'validated' && !report.execution }">{{ report.execution ? '评审未完成' : report.status === 'validated' ? '评审完成' : report.status === 'approved' ? '已审核' : report.coverage.sampling || report.coverage.task_package ? report.calculation.status === 'data_pending' ? '待复核' : '待验收' : '研究候选' }}<template v-if="report.status === 'research_candidate' && !report.coverage.sampling && !report.coverage.task_package"> · {{ reviewState }}</template></span></div>
+      <p v-if="report.scheme" class="sampling-scope">{{ report.scheme.name }} · {{ report.scheme.version }}</p>
       <p v-if="report.coverage.sampling" class="sampling-scope">抽样评审 · {{ report.coverage.sampling.windows.length }} 个工作片段 · <a :href="`#${readerId}-scope`">查看取证范围</a></p>
       <p v-else-if="isPmjCalibration" class="sampling-scope">P/M/J 定向校准 · {{ report.scoring_review?.reviewed_tasks }} 个取证任务 · <a :href="`#${readerId}-scope`">查看取证范围</a></p>
       <p v-else-if="report.efficiency_review" class="sampling-scope">使用效率定向试评 · {{ efficiencyCaseCount }} 个能力与流程案例 · <a :href="`#${readerId}-scope`">查看取证范围</a></p>
@@ -10,7 +11,7 @@
       <p v-if="report.calculation.rating !== null" class="report-rating">评级 {{ report.calculation.rating }}</p>
       <details v-if="report.rule.weights && !report.scoring_review" class="score-calculation"><summary>总分计算与权重</summary>
         <p>{{ report.calculation.dimensions.map(({code}) => `${report.dimension_names[code]} ${weightPercentage(report.rule.weights![code])}%`).join(' · ') }}</p>
-        <p v-if="totalFormula">{{ totalFormula }}</p><p v-else>四个维度均可评才形成综合分；缺证不补零，不重新分配权重。</p>
+        <p v-if="totalFormula">{{ totalFormula }}</p><p v-else>{{ report.rule.plan?.scoring.missing_dimensions === 'covered_weight' ? `按方案覆盖权重达到 ${weightPercentage(report.rule.plan.scoring.minimum_coverage)}% 后归一计算；缺证不补零。` : report.scheme ? '全部方案维度均可评才形成综合分；缺证不补零。' : '四个维度均可评才形成综合分；缺证不补零，不重新分配权重。' }}</p>
         <p>计算使用精确值，分数显示一位小数；算式中的分数形式保留未舍入值。</p>
       </details>
       <p :id="`${readerId}-conclusion`" class="period-conclusion" :class="{ 'conclusion-collapsed': report.summary.length > 280 && !conclusionExpanded }">{{ processNarrative(report.summary) }}</p>
@@ -26,11 +27,12 @@
       <div class="dimension-summary">
         <a v-for="dimension in report.calculation.dimensions" :key="dimension.code" :href="`#${readerId}-items-${dimension.code}`">
           <span>{{ report.dimension_names[dimension.code] }}</span><strong>{{ dimension.score ?? '—' }}</strong>
-          <small v-if="report.execution">评审未完成</small><small v-else>{{ dimension.scored_items }} / {{ report.rule.items.filter(item => item.item_code.startsWith(dimension.code)).length }} 项可评</small>
+          <small v-if="report.execution">评审未完成</small><small v-else>{{ dimension.scored_items }} / {{ report.rule.items.filter(item => itemInDimension(item, dimension.code, !!report.scheme)).length }} 项可评</small>
         </a>
       </div>
     </header>
 
+    <CapabilityRadar v-if="report.scheme" :dimensions="report.calculation.dimensions.map(d => ({...d,name:report.dimension_names[d.code]}))" />
     <div class="report-reading">
       <nav class="report-index" aria-label="报告目录">
         <a v-if="report.tasks.length" :href="`#${readerId}-tasks`">本期工作过程</a>
@@ -80,11 +82,11 @@
             <summary>本次未计分的线索 · {{ report.efficiency_review.excluded_cases.length }}</summary>
             <div v-for="value in report.efficiency_review.excluded_cases" :key="value.id"><h4>{{ value.name }}</h4><p>{{ value.reason }}</p><ProcessEvidence :ids="value.source_ids" :citations="report.citations" /></div>
           </details>
-          <details v-for="item in report.items.filter(item => item.item_code.startsWith(dimension.code))" :key="item.item_code" class="item-article" :open="item.score !== null || itemDispositions(item).length > 0">
+          <details v-for="item in report.items.filter(item => itemInDimension(item, dimension.code, !!report.scheme))" :key="item.item_code" class="item-article" :open="item.score !== null || itemDispositions(item).length > 0">
             <summary><span>{{ item.name }}</span><strong v-if="item.score !== null">{{ item.score }} 分</strong><span v-else class="item-state">{{ processStateText[item.state] }}</span></summary>
             <p class="item-standard">评价标准：{{ item.criterion }}</p>
             <p class="item-summary">{{ item.summary }}</p>
-            <QualityScoreBreakdown v-if="item.quality_score" :value="item.quality_score" :citations="efficiencyCitations" :definitions="report.rule.quality_facets" />
+            <QualityScoreBreakdown v-if="item.quality_score" :value="item.quality_score" :citations="efficiencyCitations" :definitions="report.rule.quality_facets" :plan="report.rule.plan" />
             <EfficiencyEvidence v-for="value in item.efficiency_cases ?? []" :key="value.id" :value="value" :citations="efficiencyCitations" />
             <details v-for="behavior in item.assessments" :key="behavior.id" class="behavior-reading">
               <summary>{{ behavior.reason }}</summary>
@@ -98,7 +100,7 @@
               <details v-if="behavior.responsibility" class="responsibility"><summary>不足的归责依据</summary><p>{{ behavior.responsibility.knowable }}</p><p>{{ behavior.responsibility.controllable }}</p><p>{{ behavior.responsibility.alternative }}</p><p>{{ behavior.responsibility.impact }}</p><ProcessEvidence :ids="behavior.responsibility.refs" :citations="report.citations" /></details>
               <ul v-if="behavior.limitations.length" class="behavior-limits"><li v-for="limit in behavior.limitations" :key="limit">{{ limit }}</li></ul>
             </details>
-            <div class="band-reason"><h4>{{ item.quality_score ? '评分计算' : item.score === null ? '本项处置依据' : '档位依据' }}</h4><p v-if="item.quality_score && item.score !== null">{{ scoreCalculation(item.quality_score.facets.map(facet => facet.exact), item.score, item.necessary_gap) }}</p><p>{{ item.band_reason }}</p><template v-if="item.adjacent_band_reason !== null"><h4>相邻档判断</h4><p>{{ item.adjacent_band_reason }}</p></template></div>
+            <div class="band-reason"><h4>{{ item.quality_score ? '评分计算' : item.score === null ? '本项处置依据' : '档位依据' }}</h4><p v-if="item.quality_score && item.score !== null && !report.scheme">{{ scoreCalculation(item.quality_score.facets.map(facet => facet.exact), item.score, item.necessary_gap) }}</p><p>{{ item.band_reason }}</p><template v-if="item.adjacent_band_reason !== null"><h4>相邻档判断</h4><p>{{ item.adjacent_band_reason }}</p></template></div>
             <details v-if="itemFindings(item).length" class="fact-review" open><summary>复查意见 · {{ itemFindings(item).length }} 项</summary><p v-for="finding in itemFindings(item)" :key="`${finding.target_type}-${finding.target_id}`">{{ finding.status === 'revise' ? '需修订' : '待核' }}：{{ finding.reason }}</p></details>
             <details v-if="itemDispositions(item).length" class="fact-review" open><summary>复查处置 · {{ itemDispositions(item).length }} 项</summary>
               <div v-for="row in itemDispositions(item)" :key="`${row.target_type}-${row.target_id}`">
@@ -130,6 +132,7 @@
           </template>
           <p v-else>{{ report.coverage.frozen_records }} 条来源记录 · {{ report.tasks.length }} 个已整理目标<span v-if="report.coverage.unprocessed_records"> · {{ report.coverage.unprocessed_records }} 条待处理</span></p>
           <ul><li v-for="limit in report.limitations" :key="limit">{{ processNarrative(limit) }}</li></ul>
+          <details v-if="report.rule.plan"><summary>本报告采用的方案</summary><p>{{ report.scheme?.name }} · {{ report.scheme?.version }}</p><p v-for="item in report.rule.items" :key="item.item_code">{{ item.name }}：{{ item.criterion }}</p></details>
           <details><summary>报告版本</summary><p>{{ report.rule.rule_id }}</p><p>{{ report.version }}</p></details>
         </section>
       </div>
@@ -141,20 +144,23 @@
 import { computed, onMounted, onUnmounted, ref, useId } from 'vue'
 import ProcessEvidence from './ProcessEvidence.vue'
 import EfficiencyEvidence from './EfficiencyEvidence.vue'
+import CapabilityRadar from './CapabilityRadar.vue'
 import QualityScoreBreakdown from './QualityScoreBreakdown.vue'
-import { evidenceStageLabel, processNarrative, processReference, processStateText, scoreCalculation, weightPercentage, type ProcessItem, type ProcessQualityIssue, type ProcessReport, type ProcessReviewDisposition } from './processReport'
+import { evidenceStageLabel, processNarrative, processReference, processStateText, scoreCalculation, weightPercentage, itemInDimension, aggregationFormula, type ProcessItem, type ProcessQualityIssue, type ProcessReport, type ProcessReviewDisposition } from './processReport'
 const props = defineProps<{ report: ProcessReport }>()
 const readerId = useId()
 const conclusionExpanded = ref(false)
 const totalFormula = computed(() => {
   const { calculation, rule } = props.report
+  if (rule.plan) return aggregationFormula(calculation.dimensions.map(d=>({exact:d.exact,weight:rule.weights![d.code]})), 'weighted_mean', calculation.score)
   if (calculation.score === null || !rule.weights || calculation.dimensions.some(dimension => dimension.exact === null)) return null
   return calculation.dimensions.map(dimension => `（${dimension.exact}）× ${weightPercentage(rule.weights![dimension.code])}%`).join(' + ') + ` ≈ ${calculation.score} 分`
 })
 const dimensionFormula = (dimension: ProcessReport['calculation']['dimensions'][number]) => {
-  const items = props.report.items.filter(item => item.item_code.startsWith(dimension.code) && item.score !== null)
+  const items = props.report.items.filter(item => itemInDimension(item, dimension.code, !!props.report.scheme) && item.score !== null)
   if (items.some(item => !item.quality_score)) return null
-  return scoreCalculation(items.map(item => item.quality_score!.exact), dimension.score, dimension.necessary_gap)
+  const plan=props.report.rule.plan
+  return plan ? aggregationFormula(items.map(i=>({exact:i.quality_score!.exact,weight:plan.items.find(d=>d.code===i.item_code)!.weight})),plan.scoring.dimension_aggregation,dimension.score,dimension.necessary_gap) : scoreCalculation(items.map(item => item.quality_score!.exact), dimension.score, dimension.necessary_gap)
 }
 const isPmjCalibration = computed(() => props.report.scoring_review?.scope === 'PMJ_only')
 const efficiencyCaseCount = computed(() => new Set(props.report.items.flatMap(item => item.efficiency_cases?.map(value => value.id) ?? [])).size)
@@ -206,7 +212,7 @@ const actorText = { person_instruction: '本人要求', submitted_material: '提
 </script>
 
 <style scoped>
-.process-report{color:rgb(31 41 55);font-size:14px;line-height:1.85}.report-overview{border-bottom:1px solid rgb(229 231 235);padding-bottom:24px}.period-row{display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:13px;color:rgb(107 114 128)}.review-status{color:rgb(146 64 14)}.score-line{display:flex;align-items:baseline;gap:14px;margin:8px 0}.score-line>strong{font-size:54px;font-weight:650;line-height:1.3;font-variant-numeric:tabular-nums}.score-line>span{color:rgb(107 114 128)}.score-line>.score-pending{font-size:24px;font-weight:600;color:inherit}.period-conclusion{max-width:880px;margin-top:12px;font-size:15px}.dimension-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin-top:24px}.dimension-summary a{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 16px;text-decoration:none;color:inherit}.dimension-summary strong{font-size:24px;font-variant-numeric:tabular-nums}.dimension-summary small{grid-column:1/-1;color:rgb(107 114 128);font-size:12px}.report-reading{display:grid;grid-template-columns:140px minmax(0,1fr);gap:32px;margin-top:28px}.report-index{position:sticky;top:24px;align-self:start;display:grid;gap:4px;font-size:13px}.report-index a{padding:5px 0;color:rgb(75 85 99)}.report-main{min-width:0;max-width:920px}.report-chapter{scroll-margin-top:24px;margin-bottom:40px}.report-chapter h2{display:flex;justify-content:space-between;align-items:baseline;font-size:20px;font-weight:600;margin-bottom:18px}.chapter-score{font-size:24px;font-variant-numeric:tabular-nums}.task-article+.task-article{border-top:1px solid rgb(229 231 235);margin-top:24px;padding-top:24px}h3{font-size:17px;font-weight:600}h3 small{font-size:12px;font-weight:400;color:rgb(146 64 14);margin-left:12px}.task-goal{margin-top:8px}.process-steps{margin:20px 0 24px;padding-left:18px;border-left:2px solid rgb(229 231 235);list-style:none}.process-steps li+li{margin-top:18px}.actor-label{font-size:12px;color:rgb(107 114 128)}.task-outcome h4,.band-reason h4,.counter-evidence h4{font-size:13px;font-weight:600;margin:12px 0 4px}.report-limitations{margin-top:12px;color:rgb(107 114 128);font-size:13px}.report-limitations ul,.scope-chapter ul,.behavior-limits{list-style:disc;padding-left:18px;margin-top:8px}.item-article{border-bottom:1px solid rgb(229 231 235);padding:14px 0}.item-article>summary{display:flex;gap:16px;justify-content:space-between;cursor:pointer;font-size:15px;font-weight:600;list-style:revert}.item-state{font-size:13px;color:rgb(107 114 128);font-weight:400}.item-standard{font-size:13px;color:rgb(107 114 128);margin-top:14px}.item-summary{margin-top:12px}.behavior-reading{margin:16px 0;padding-left:16px;border-left:2px solid rgb(209 213 219)}.task-reference{color:rgb(4 120 87);font-size:13px}.behavior-need{font-size:13px;color:rgb(107 114 128);margin-top:6px}.behavior-reading p+p{margin-top:6px}.behavior-limits,.related-items,.responsibility{font-size:13px;color:rgb(107 114 128);margin-top:10px}.band-reason{margin-top:16px;margin-bottom:16px}.scope-chapter details{margin-top:16px;color:rgb(107 114 128);font-size:12px}summary:focus-visible,a:focus-visible{outline:2px solid rgb(4 120 87);outline-offset:4px}a:hover{text-decoration:underline}:global(.dark) .process-report{color:rgb(229 231 235)}:global(.dark) .report-overview,:global(.dark) .item-article,:global(.dark) .task-article,:global(.dark) .process-steps{border-color:rgb(55 65 81)}:global(.dark) .report-index a{color:rgb(156 163 175)}:global(.dark) .task-reference{color:rgb(110 231 183)}
+.process-report{color:rgb(31 41 55);font-size:14px;line-height:1.85}.report-overview{border-bottom:1px solid rgb(229 231 235);padding-bottom:24px}.period-row{display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:13px;color:rgb(107 114 128)}.review-status{color:rgb(146 64 14)}.score-line{display:flex;align-items:baseline;gap:14px;margin:8px 0}.score-line>strong{font-size:54px;font-weight:650;line-height:1.3;font-variant-numeric:tabular-nums}.score-line>span{color:rgb(107 114 128)}.score-line>.score-pending{font-size:24px;font-weight:600;color:inherit}.period-conclusion{max-width:880px;margin-top:12px;font-size:15px}.dimension-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:24px;margin-top:24px}.dimension-summary a{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 16px;text-decoration:none;color:inherit}.dimension-summary strong{font-size:24px;font-variant-numeric:tabular-nums}.dimension-summary small{grid-column:1/-1;color:rgb(107 114 128);font-size:12px}.report-reading{display:grid;grid-template-columns:140px minmax(0,1fr);gap:32px;margin-top:28px}.report-index{position:sticky;top:24px;align-self:start;display:grid;gap:4px;font-size:13px}.report-index a{padding:5px 0;color:rgb(75 85 99)}.report-main{min-width:0;max-width:920px}.report-chapter{scroll-margin-top:24px;margin-bottom:40px}.report-chapter h2{display:flex;justify-content:space-between;align-items:baseline;font-size:20px;font-weight:600;margin-bottom:18px}.chapter-score{font-size:24px;font-variant-numeric:tabular-nums}.task-article+.task-article{border-top:1px solid rgb(229 231 235);margin-top:24px;padding-top:24px}h3{font-size:17px;font-weight:600}h3 small{font-size:12px;font-weight:400;color:rgb(146 64 14);margin-left:12px}.task-goal{margin-top:8px}.process-steps{margin:20px 0 24px;padding-left:18px;border-left:2px solid rgb(229 231 235);list-style:none}.process-steps li+li{margin-top:18px}.actor-label{font-size:12px;color:rgb(107 114 128)}.task-outcome h4,.band-reason h4,.counter-evidence h4{font-size:13px;font-weight:600;margin:12px 0 4px}.report-limitations{margin-top:12px;color:rgb(107 114 128);font-size:13px}.report-limitations ul,.scope-chapter ul,.behavior-limits{list-style:disc;padding-left:18px;margin-top:8px}.item-article{border-bottom:1px solid rgb(229 231 235);padding:14px 0}.item-article>summary{display:flex;gap:16px;justify-content:space-between;cursor:pointer;font-size:15px;font-weight:600;list-style:revert}.item-state{font-size:13px;color:rgb(107 114 128);font-weight:400}.item-standard{font-size:13px;color:rgb(107 114 128);margin-top:14px}.item-summary{margin-top:12px}.behavior-reading{margin:16px 0;padding-left:16px;border-left:2px solid rgb(209 213 219)}.task-reference{color:rgb(4 120 87);font-size:13px}.behavior-need{font-size:13px;color:rgb(107 114 128);margin-top:6px}.behavior-reading p+p{margin-top:6px}.behavior-limits,.related-items,.responsibility{font-size:13px;color:rgb(107 114 128);margin-top:10px}.band-reason{margin-top:16px;margin-bottom:16px}.scope-chapter details{margin-top:16px;color:rgb(107 114 128);font-size:12px}summary:focus-visible,a:focus-visible{outline:2px solid rgb(4 120 87);outline-offset:4px}a:hover{text-decoration:underline}:global(.dark) .process-report{color:rgb(229 231 235)}:global(.dark) .report-overview,:global(.dark) .item-article,:global(.dark) .task-article,:global(.dark) .process-steps{border-color:rgb(55 65 81)}:global(.dark) .report-index a{color:rgb(156 163 175)}:global(.dark) .task-reference{color:rgb(110 231 183)}
 </style>
 
 <style scoped>
