@@ -37,9 +37,10 @@ Termius 会话是否连接、终端是否有前台任务属于实时状态。先
 | 本轮操作包 | `/data/zhiyongli/releases/zhiyongli-worktime-20261201` |
 | 最新修复包 | `/data/zhiyongli/releases/zhiyongli-runtime-fix-20261202` |
 | 清理机制发布包 | `/data/zhiyongli/releases/zhiyongli-retention-20261202` |
-| 当前主应用镜像 | `sub2api:zhiyongli-runtime-fix-20261202` |
+| 应用版本恢复包 | `/data/zhiyongli/releases/zhiyongli-version-20261202` |
+| 当前主应用镜像 | `sub2api:0.2.25-zhiyongli-5f8f074ab` |
 | 当前Worker镜像 | `zhiyongli-worker:process-20261202-retention` |
-| 当前运行env | `/data/zhiyongli/release-private/pmje24-20261201/runtime-retention.env` |
+| 当前运行env | `/data/zhiyongli/release-private/pmje24-20261201/runtime-version.env` |
 
 通过已连接的生产终端执行下列已验证观察命令：
 
@@ -60,7 +61,9 @@ sudo -n python3 /data/zhiyongli/releases/zhiyongli-worktime-20261201/observe.py
 
 ## 当前评审配置与调度
 
-2026-12-02已仅更新唯一Worker的自动清理版本，当前镜像/env为上表；原完整Compose与共享日历层后追加`/data/zhiyongli/releases/zhiyongli-retention-20261202/retention.yml`，只设置Worker日志20MiB×3轮转。应用、PostgreSQL和Redis未更新。清理在允许窗口的任务之间执行，仅回收当前范围内已完成、被替代且无引用的准备目录和无快照引用的缓存；保留正式周/月、最新准备、待续任务及递归恢复依赖，不按昨天整目录删除。最新状态在`/state/retention-status.json`，明细回执在`/state/maintenance/retention/`保留30天。不得绕过worker/model锁或执行全局Docker清理。详见[数据清理与生产验收](docs/ZHIYONGLI_RETENTION_20261202.md)。
+2026-12-02应用补丁构建曾错误将智用力补丁标识写入应用版本。现已从`feature-zhiyongli`提交`5f8f074ab`构建并正常更新主应用，二进制、公开版本接口、实际Chrome仪表盘及版本详情均恢复`0.2.25`；上游提示`0.2.26`为原有更新信息，本次未升级。当前镜像/env以上表为准。保留192个原前端文件，没有修改后端业务代码、依赖或数据库结构，唯一Worker及数据服务保持。详见[应用版本恢复记录](docs/ZHIYONGLI_APP_VERSION_FIX_20261202.md)。
+
+2026-12-02已仅更新唯一Worker的自动清理版本，当时env为`runtime-retention.env`；原完整Compose与共享日历层后追加`/data/zhiyongli/releases/zhiyongli-retention-20261202/retention.yml`，只设置Worker日志20MiB×3轮转。该次应用、PostgreSQL和Redis未更新。清理在允许窗口的任务之间执行，仅回收当前范围内已完成、被替代且无引用的准备目录和无快照引用的缓存；保留正式周/月、最新准备、待续任务及递归恢复依赖，不按昨天整目录删除。最新状态在`/state/retention-status.json`，明细回执在`/state/maintenance/retention/`保留30天。不得绕过worker/model锁或执行全局Docker清理。详见[数据清理与生产验收](docs/ZHIYONGLI_RETENTION_20261202.md)。
 
 2026-12-02 10:30已更新应用与唯一Worker的夜间故障修复镜像，当时env为`runtime-fix.env`；后续Worker清理版以上表为准。5人程序收尾已接入，第2轮准备103/103完成（50有来源、53零来源），不是103份正式周报告。模型、高推理强度、100次累计上限、评分规则与执行窗口不变；零来源新周期由程序出无数据说明，模型请求0次。详情见[夜间故障修复与验收](docs/ZHIYONGLI_NIGHT_FAILURE_FIX_20261202.md)。下段12/1制品为历史切换记录，不能覆盖本段当前部署。
 
