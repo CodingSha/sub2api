@@ -8,6 +8,11 @@ services:
     mem_limit: 2g
     memswap_limit: 2g
     pids_limit: 48
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
     command:
       - --state
       - /state

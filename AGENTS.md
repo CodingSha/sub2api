@@ -36,9 +36,10 @@ Termius 会话是否连接、终端是否有前台任务属于实时状态。先
 | 私有配置与备份根目录 | `/data/zhiyongli/release-private` |
 | 本轮操作包 | `/data/zhiyongli/releases/zhiyongli-worktime-20261201` |
 | 最新修复包 | `/data/zhiyongli/releases/zhiyongli-runtime-fix-20261202` |
+| 清理机制发布包 | `/data/zhiyongli/releases/zhiyongli-retention-20261202` |
 | 当前主应用镜像 | `sub2api:zhiyongli-runtime-fix-20261202` |
-| 当前Worker镜像 | `zhiyongli-worker:process-20261202-runtime-fix` |
-| 当前运行env | `/data/zhiyongli/release-private/pmje24-20261201/runtime-fix.env` |
+| 当前Worker镜像 | `zhiyongli-worker:process-20261202-retention` |
+| 当前运行env | `/data/zhiyongli/release-private/pmje24-20261201/runtime-retention.env` |
 
 通过已连接的生产终端执行下列已验证观察命令：
 
@@ -52,7 +53,9 @@ sudo -n python3 /data/zhiyongli/releases/zhiyongli-worktime-20261201/observe.py
 
 ## 当前评审配置与调度
 
-2026-12-02 10:30已更新应用与唯一Worker的夜间故障修复镜像，当前env为上表`runtime-fix.env`；完整Compose组合及日历层不变。5人程序收尾已接入，第2轮准备103/103完成（50有来源、53零来源），不是103份正式周报告。模型、高推理强度、100次累计上限、评分规则与执行窗口不变；零来源新周期由程序出无数据说明，模型请求0次。详情见[夜间故障修复与验收](docs/ZHIYONGLI_NIGHT_FAILURE_FIX_20261202.md)。下段12/1制品为历史切换记录，不能覆盖本段当前部署。
+2026-12-02已仅更新唯一Worker的自动清理版本，当前镜像/env为上表；原完整Compose与共享日历层后追加`/data/zhiyongli/releases/zhiyongli-retention-20261202/retention.yml`，只设置Worker日志20MiB×3轮转。应用、PostgreSQL和Redis未更新。清理在允许窗口的任务之间执行，仅回收当前范围内已完成、被替代且无引用的准备目录和无快照引用的缓存；保留正式周/月、最新准备、待续任务及递归恢复依赖，不按昨天整目录删除。最新状态在`/state/retention-status.json`，明细回执在`/state/maintenance/retention/`保留30天。不得绕过worker/model锁或执行全局Docker清理。详见[数据清理与生产验收](docs/ZHIYONGLI_RETENTION_20261202.md)。
+
+2026-12-02 10:30已更新应用与唯一Worker的夜间故障修复镜像，当时env为`runtime-fix.env`；后续Worker清理版以上表为准。5人程序收尾已接入，第2轮准备103/103完成（50有来源、53零来源），不是103份正式周报告。模型、高推理强度、100次累计上限、评分规则与执行窗口不变；零来源新周期由程序出无数据说明，模型请求0次。详情见[夜间故障修复与验收](docs/ZHIYONGLI_NIGHT_FAILURE_FIX_20261202.md)。下段12/1制品为历史切换记录，不能覆盖本段当前部署。
 
 2026-12-01 16:03 +08:00已切换工作时段合同，调度version4；16:27已追加核验的2027官方日历与共享配置层。17:05将主应用更新为`sub2api:zhiyongli-feature-6204d61b6`，当前env为`/data/zhiyongli/release-private/pmje24-20261201/runtime-menu.env`。Worker仍为`zhiyongli-worker:process-20261201-worktime`，容器未重建；评分、调度、队列与日历均保持。范围证据见[工作时段记录](docs/ZHIYONGLI_WORKTIME_CUTOVER_20261201.md)，当前制品和发布边界见[分支与菜单发布记录](docs/ZHIYONGLI_FEATURE_RELEASE_20261201.md)。
 

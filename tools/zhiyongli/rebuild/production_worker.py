@@ -291,6 +291,8 @@ def run(args,*,private_value,send,schedule,import_candidate):
                     worked=False
                     regular=allowed()
                     if allowed(state=state) and not (state/'pause-new-requests').exists():
+                        from .retention import maintain
+                        maintain(state)
                         if regular:
                             with psycopg.connect(product_dsn,autocommit=True,connect_timeout=10) as db:
                                 worked=tick(db,state,source_dsn,runner,args.exclude_api_key_id,send,import_candidate)
