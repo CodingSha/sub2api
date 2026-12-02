@@ -38,9 +38,10 @@ Termius 会话是否连接、终端是否有前台任务属于实时状态。先
 | 最新修复包 | `/data/zhiyongli/releases/zhiyongli-runtime-fix-20261202` |
 | 清理机制发布包 | `/data/zhiyongli/releases/zhiyongli-retention-20261202` |
 | 应用版本恢复包 | `/data/zhiyongli/releases/zhiyongli-version-20261202` |
-| 当前主应用镜像 | `sub2api:0.2.25-zhiyongli-5f8f074ab` |
-| 当前Worker镜像 | `zhiyongli-worker:process-20261202-retention` |
-| 当前运行env | `/data/zhiyongli/release-private/pmje24-20261201/runtime-version.env` |
+| 评审方案分层发布包 | `/data/zhiyongli/releases/zhiyongli-plan-20261202` |
+| 当前主应用镜像 | `sub2api:0.2.25-zhiyongli-plan-df8383111` |
+| 当前Worker镜像 | `zhiyongli-worker:process-20261202-plan-df8383111` |
+| 当前运行env | `/data/zhiyongli/release-private/pmje24-20261201/runtime-plan.env` |
 
 通过已连接的生产终端执行下列已验证观察命令：
 
@@ -60,6 +61,8 @@ sudo -n python3 /data/zhiyongli/releases/zhiyongli-worktime-20261201/observe.py
 - 只有Worker变更时只更新唯一Worker。主应用确需更新时，保留完整Compose配置、当前Worker、数据服务与评审状态，发布后同时验证二进制、版本接口和实际页面显示，不能只检查容器healthy。
 
 ## 当前评审配置与调度
+
+2026-12-02 17:36:45已发布评审方案分层能力，17:42:48独立核验完成。源码提交`df8383111`，应用版本仍为`0.2.25`；只更新主应用与唯一Worker，PostgreSQL和Redis容器保持。未设置新方案选择及生效周，当前仍执行PMJE。103份准备报告、5份程序收尾、队列、日历、调度和请求记录数量保持。详见[分层能力生产发布](docs/ZHIYONGLI_PLAN_RELEASE_20261202.md)。
 
 2026-12-02应用补丁构建曾错误将智用力补丁标识写入应用版本。现已从`feature-zhiyongli`提交`5f8f074ab`构建并正常更新主应用，二进制、公开版本接口、实际Chrome仪表盘及版本详情均恢复`0.2.25`；上游提示`0.2.26`为原有更新信息，本次未升级。当前镜像/env以上表为准。保留192个原前端文件，没有修改后端业务代码、依赖或数据库结构，唯一Worker及数据服务保持。详见[应用版本恢复记录](docs/ZHIYONGLI_APP_VERSION_FIX_20261202.md)。
 
@@ -119,4 +122,4 @@ sudo -n python3 /data/zhiyongli/releases/zhiyongli-worktime-20261201/observe.py
 
 本轮新增可替换方案入口，默认PMJE配置保持。方案维度数量由作者声明，页面动态展示，不限制为四维。规范见[方案包接入规范](docs/ZHIYONGLI_PLAN_CONTRACT.md)，实现位于`tools/zhiyongli/plan/`、`rebuild/plan_agent.py`和Go的`process_plan*.go`；作者Skill在`skills/zhiyongli-review-plan/`。开发验收与交付索引见[本地验收记录](docs/ZHIYONGLI_PLAN_ACCEPTANCE_20261202.md)，后续生产发布状态另以实际发布记录为准。
 
-应用与Worker使用同一只读方案登记目录。只有显式配置`ZHIYONGLI_REVIEW_PLAN`、`ZHIYONGLI_PLAN_EFFECTIVE_WEEK`及`ZHIYONGLI_PLAN_REGISTRY`才选择新自动周期方案；旧作业继续使用原规则，不能改绑检查点。方案包不执行任意脚本；超出内置计算能力的算法须登记适配后验收。此说明不代表生产已经启用可替换方案，不能据此重启、改配置或发布生产。
+应用与Worker使用同一只读方案登记目录。只有显式配置`ZHIYONGLI_REVIEW_PLAN`、`ZHIYONGLI_PLAN_EFFECTIVE_WEEK`及`ZHIYONGLI_PLAN_REGISTRY`才选择新自动周期方案；旧作业继续使用原规则，不能改绑检查点。方案包不执行任意脚本；超出内置计算能力的算法须登记适配后验收。分层能力已发布，当前未启用其他方案；不得从新增入口推导切换正式评分方案或重启生产的授权。

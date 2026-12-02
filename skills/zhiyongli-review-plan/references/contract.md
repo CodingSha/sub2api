@@ -41,7 +41,7 @@ python3 -m tools.zhiyongli.plan.cli validate <方案目录> --ready
 python3 -m tools.zhiyongli.plan.cli register <方案目录> --output <本地登记目录>
 ```
 
-登记先校验来源文件摘要和样例；同ID/版本正文不同必须升级版本，不能覆盖。登记文件用完整规则身份的SHA256命名。应用和Worker共享只读`ZHIYONGLI_PLAN_REGISTRY`，新的自动周期由应用的`ZHIYONGLI_REVIEW_PLAN=plan:<id>@<version>`与`ZHIYONGLI_PLAN_EFFECTIVE_WEEK=YYYY-MM-DD`选择，生效周必须是周一。这里的周一是自然周归组边界，实际采集启动、封口与交付仍按法定工作日计算。月评按自然月起点选择方案；生效日期之前的周/月仍使用默认PMJE，既有作业不改绑。此次只实现本地能力，没有设置任何生产环境变量。
+登记先校验来源文件摘要和样例；同ID/版本正文不同必须升级版本，不能覆盖。登记文件用完整规则身份的SHA256命名。应用和Worker共享只读`ZHIYONGLI_PLAN_REGISTRY`，新的自动周期由应用的`ZHIYONGLI_REVIEW_PLAN=plan:<id>@<version>`与`ZHIYONGLI_PLAN_EFFECTIVE_WEEK=YYYY-MM-DD`选择，生效周必须是周一。这里的周一是自然周归组边界，实际采集启动、封口与交付仍按法定工作日计算。月评按自然月起点选择方案；生效日期之前的周/月仍使用默认PMJE，既有作业不改绑。未配置新方案时沿用默认PMJE；部署分层能力与启用新的评分方案分别操作。
 
 Worker按job.rules_version冻结`review-plan.json`，准备队列与目录带方案身份摘要；正式作业仍由唯一Worker领取并共用原模型锁、窗口、累计预算。恢复复制同一方案快照；登记正文或身份发生变化就拒绝继续，不清零预算。采集原始缓存可共享，已核同人同范围事实在逐字核对后可复用，判据、分数及评级不继承。旧PMJE报告与恢复入口保持原合同。
 
