@@ -222,6 +222,33 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '实际交付'):
             self.evidence.cite(self.ref())
 
+    def test_citation_reuses_parsed_receipts_but_rechecks_changed_files(self):
+        from unittest.mock import patch
+        self.evidence.dispatch('window', {}, 'window.json')
+        original=Path.read_text;reads=[]
+        def tracked(path,*args,**kwargs):
+            if path.parent.name=='reads':reads.append(path)
+            return original(path,*args,**kwargs)
+        with patch.object(Path,'read_text',tracked):
+            self.evidence.cite(self.ref());count=len(reads)
+            for _ in range(10):self.evidence.cite(self.ref())
+            self.assertEqual(len(reads),count)
+        path=next((self.root/'scope/reads').glob('*.json'))
+        proof=json.loads(path.read_text());proof['result_sha256']='0'*64
+        path.write_text(json.dumps(proof))
+        with self.assertRaisesRegex(ValueError,'签名'):self.evidence.cite(self.ref())
+
+    def test_citation_cache_obeys_actual_exposure_and_case_identity(self):
+        from .inventory import save
+        from .timeline import digest
+        directory=self.root/'scope';result=self.evidence.dispatch('window',{},'window.json')
+        save(directory/'execution-policy.json',dict(require_model_exposure=True))
+        with self.assertRaisesRegex(ValueError,'实际交付'):self.evidence.cite(self.ref())
+        save(directory/'exposures/1.json',dict(case_id='other-case',result_sha256=[digest(result)]))
+        with self.assertRaisesRegex(ValueError,'实际交付'):self.evidence.cite(self.ref())
+        save(directory/'exposures/1.json',dict(case_id=self.evidence.manifest['case_id'],result_sha256=[digest(result)]))
+        self.assertEqual(self.evidence.cite(self.ref())['quote'],'只检查')
+
     def test_search_exposes_literal_source_not_a_generated_summary(self):
         result=self.evidence.dispatch('search',dict(terms=['不修改'],limit=1),'search.json')
         self.assertEqual(result['records'][0]['search_hit']['text'],'不修改')

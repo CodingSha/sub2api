@@ -92,7 +92,7 @@ try {
       if (['output_limit','provider_failure'].includes(state.stop_cause)) throw new Error('上次请求已失败或截断，停止后续模型调用');
       if (fs.existsSync(path.join(root, 'review-required.json'))) {
         state.stop_cause = 'needs_review';
-        throw new Error('两次提交未通过，停止自动修补并保留待复核');
+        throw new Error('工具或提交校验未通过，停止自动修补并保留待复核');
       }
       if (model.id !== contract.MODEL || payload.model !== contract.MODEL) throw new Error('模型漂移');
       const requestedReasoning = payload.reasoning_effort ?? payload.reasoning?.effort ?? null;
@@ -185,6 +185,11 @@ try {
     if (event.type === 'tool_execution_end' && event.toolName === 'finish_analysis' && !event.isError
         && fs.existsSync(path.join(root, 'submitted.json'))) state.business_submitted = true;
     if (event.type === 'tool_execution_end' && event.isError && contract.maxToolErrors) {
+      if (JSON.stringify(event.result).includes('TOOL_EXECUTION_FAILURE:')) {
+        state.stop_cause='needs_review';
+        state.tool_execution_failure=true;
+        save('review-required.json',{state:'needs_review',reason:'工具执行故障；停止重复模型请求，保留程序错误与检查点',tool:event.toolName});
+      }
       state.tool_errors=(state.tool_errors||0)+1;
       if(state.tool_errors>=contract.maxToolErrors){
         state.stop_cause='needs_review';

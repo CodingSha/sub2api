@@ -46,6 +46,15 @@ class CollectionTests(unittest.TestCase):
 
 
 class RuntimeTests(unittest.TestCase):
+    def test_program_tool_failure_stops_instead_of_spending_more_model_requests(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);scope,runner=self.prepare(root)
+            self.write_native(scope,'needs_review')
+            native=read(scope/'run-state.json');native['tool_execution_failure']=True;save(scope/'run-state.json',native)
+            with patch.object(runner,'_launch',side_effect=AssertionError('程序错误不应继续调用模型')):
+                with self.assertRaisesRegex(Incomplete,'工具执行故障'):runner.evaluate(scope)
+            self.assertEqual(read(scope/'production-state.json')['state'],'needs_attention')
+
     def test_historical_contract_repair_is_bound_to_old_usage_and_checkpoint(self):
         from .inventory import file_fingerprint
         from .contract_repair import validate

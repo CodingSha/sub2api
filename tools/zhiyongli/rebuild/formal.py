@@ -31,6 +31,8 @@ def build(directory, *, closing_directory=None, provisional=False):
     if report['rule'] != expected or report['sha256'] != digest({k: v for k, v in report.items() if k != 'sha256'}):
         raise ValueError('规则或报告正文已改变')
     current = directory
+    replay=directory/'finish-replay.json'
+    if replay.exists():current=Path(json.loads(replay.read_text())['parent'])
     visited = set()
     repair = None
     while True:

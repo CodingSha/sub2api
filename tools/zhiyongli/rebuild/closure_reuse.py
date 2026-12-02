@@ -60,7 +60,8 @@ def prepare(parent, target, candidate_sha256, *, provisional=False):
     from .formal import build
     report = build(parent, provisional=True) if provisional else build(parent, closing_directory=target)
     files = {name:file_fingerprint(parent/name)['sha256'] for name in
-             ('manifest.json', 'submitted.json', 'report.json', 'implementation-manifest.json', 'run-state.json')}
+             ('manifest.json', 'submitted.json', 'report.json', 'implementation-manifest.json',
+              'finish-replay.json' if (parent/'finish-replay.json').exists() else 'run-state.json')}
     save(target/NOTE, dict(parent=str(parent), files=files, candidate_sha256=candidate_sha256,
                           report_sha256=report['sha256'], new_model_requests=0, provisional=provisional))
     save(target/('report.json' if provisional else 'formal-report.json'), report)

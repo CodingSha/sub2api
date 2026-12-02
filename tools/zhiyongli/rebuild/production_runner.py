@@ -94,7 +94,7 @@ def recover(parent, target, attempt, *, authorized=False,request_limit=None,cont
 def _prepare_recovery(parent, target, attempt, used, native, authorized):
     content=['manifest.json','quality-rule.json','task-index.json','task-index.sqlite','task-agent-staged.json',
         'task-reading-progress.json','pending-task-facts.json','prior-task-memory.json','execution-budget.json',
-        'assessment-pending.json']
+        'assessment-pending.json','execution-policy.json']
     files={}
     for name in content:
         source=parent/name
@@ -151,6 +151,8 @@ class ProductionRunner:
         directory=Path(directory).resolve();control=directory/'production-state.json'
         # 所有入口共享同一锁。恢复检查、生成及正式封装在锁内完成。
         with local_lock(self.model_slot) as slot:
+            from .empty_source import NOTE as EMPTY_NOTE, prepare as prepare_empty, verify as verify_empty
+            if (directory/EMPTY_NOTE).exists():return verify_empty(directory,provisional=provisional)
             # 新执行绑定最终质量规则；既有检查点和历史完成回执不静默升级。
             from .quality_rule import VERSION, active
             from .rules import ASPECT_CANDIDATE
@@ -159,6 +161,11 @@ class ProductionRunner:
                 raise Incomplete('作业规则版本未登记')
             if (directory/'quality-rule.json').exists() and (not active(directory) or selected!=VERSION):
                 raise Incomplete('作业与检查点规则不一致')
+            if not (directory/'run-state.json').exists() and not (directory/'quality-rule.json').exists() and selected==VERSION:
+                save(directory/'quality-rule.json',dict(rule_id=VERSION))
+            if selected==VERSION and (directory/'task-index.json').exists():
+                empty=prepare_empty(directory,provisional=provisional)
+                if empty is not None:return empty
             from .closure_reuse import NOTE, build as reused_report, prepare as reuse
             if (directory/NOTE).exists():
                 if selected!=VERSION:raise Incomplete('封口复用的作业规则不一致')
@@ -171,8 +178,6 @@ class ProductionRunner:
                         save(control,dict(version=1,state='completed',attempts=[],provisional=provisional,
                             execution_directory=str(directory),report_sha256=report['sha256']))
                         return report
-            if not (directory/'run-state.json').exists() and not (directory/'quality-rule.json').exists() and selected==VERSION:
-                save(directory/'quality-rule.json',dict(rule_id=VERSION))
             state=read(control) or dict(version=1,state='queued',attempts=[],provisional=provisional)
             if state.get('provisional',False)!=provisional:raise Incomplete('准备任务与正式周期不能混用完成回执')
             def completed(execution):
@@ -211,14 +216,21 @@ class ProductionRunner:
                 native=read(execution/'run-state.json')
                 if number and not (execution/'manifest.json').exists():
                     parent=directory if number==1 else directory/'attempts'/str(number)
-                    recover(parent,execution,number,authorized=bool(rounds and number==rounds[-1]['start']),
-                        request_limit=limit,contract_repair=repair)
+                    try:
+                        recover(parent,execution,number,authorized=bool(rounds and number==rounds[-1]['start']),
+                            request_limit=limit,contract_repair=repair)
+                    except Incomplete as error:
+                        state.update(state='needs_attention',reason=str(error));save(control,state)
+                        raise
                 if native and native['state']=='completed':
                     ledger=audit(execution)
                     if ledger['ready_for_semantic_review']:
                         report=completed(execution)
                         if report:return report
                 if native:
+                    if native.get('tool_execution_failure') and not resume_token:
+                        state.update(state='needs_attention',reason='工具执行故障，停止自动重试，保留检查点等待程序修复')
+                        save(control,state);raise Incomplete(state['reason'])
                     if native['state']=='paused' and number not in state.setdefault('window_resumed',[]):
                         state['window_resumed'].append(number);state['round_limit']+=1;save(control,state)
                     number+=1;continue
@@ -237,6 +249,9 @@ class ProductionRunner:
                 native=read(execution/'run-state.json')
                 state['attempts'][-1].update(state=(native or {}).get('state','startup_failed'),ended_at=time.time())
                 save(control,state)
+                if native and native.get('tool_execution_failure'):
+                    state.update(state='needs_attention',reason='工具执行故障，停止自动重试，保留检查点等待程序修复')
+                    save(control,state);raise Incomplete(state['reason'])
                 if native and native['state']=='paused':raise WindowPaused('执行窗口关闭，从检查点等待下次运行')
                 if native and native['state']=='completed':
                     report=completed(execution)

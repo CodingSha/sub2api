@@ -33,7 +33,16 @@ def terminal(runtime,receipt):
 def read(path):return json.loads(path.read_text()) if path.exists() else None
 
 
-def audit(directory):
+def audit(directory, *, persist=True):
+    if (directory/'finish-replay.json').exists():
+        from .finish_replay import verify
+        verify(directory)
+        note=read(directory/'finish-replay.json');parent=Path(note['parent'])
+        result=audit(parent,persist=False)
+        result.update(business_submitted=True,candidate_sha256=note['candidate_sha256'],ready_for_semantic_review=True,
+                      completion_source='recorded_finish_replay_v1',finish_replay_sha256=digest(note))
+        if persist:save(directory/'execution-ledger.json',result)
+        return result
     if (directory/'derived-period.json').exists():
         from .period_reuse import audit_reuse
         return audit_reuse(directory)
@@ -80,7 +89,7 @@ def audit(directory):
                 implementation_manifest_sha256=digest(read(directory/'implementation-manifest.json'))
                     if (directory/'implementation-manifest.json').exists() else None,
                 limitation='provider_input不是HTTP发送确认；已知终态与结果未知分开。本账簿不证明业务语义或底层模型权重。')
-    save(directory/'execution-ledger.json',result)
+    if persist:save(directory/'execution-ledger.json',result)
     return result
 
 

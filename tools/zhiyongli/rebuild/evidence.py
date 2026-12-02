@@ -177,6 +177,34 @@ class Evidence:
 
     def close(self):self.db.close()
 
+    def _citation_records(self, alias):
+        """同一次校验复用已核阅读索引；回执或准入证明变动立即重新验签。"""
+        policy=self.directory/'execution-policy.json'
+        paths=sorted((self.directory/'reads').glob('*.json'))
+        exposures=sorted((self.directory/'exposures').glob('*.json'))
+        tracked=paths+exposures+([policy] if policy.exists() else [])
+        signature=tuple((str(path),stat.st_size,stat.st_mtime_ns,stat.st_ctime_ns)
+                        for path in tracked for stat in [path.stat()])
+        if getattr(self,'_citation_signature',None)!=signature:
+            require=policy.exists() and json.loads(policy.read_text()).get('require_model_exposure')
+            exposed=set()
+            if require:
+                for path in exposures:
+                    proof=json.loads(path.read_text())
+                    if proof.get('case_id')==self.manifest['case_id']:
+                        exposed.update(proof.get('result_sha256',[]))
+            records={}
+            for path in paths:
+                proof=json.loads(path.read_text())
+                if proof['input']['case_id']!=self.manifest['case_id'] or digest(proof['result'])!=proof['result_sha256']:
+                    raise ValueError('读取回执签名不符')
+                if require and proof['result_sha256'] not in exposed:continue
+                pieces=[proof['result']] if proof['input']['operation']=='read' else proof['result'].get('records',[])
+                for piece in pieces:records.setdefault(piece['event_id'],[]).append(piece)
+            self._citation_index=records
+            self._citation_signature=signature
+        return self._citation_index.get(alias,[])
+
     def _exposed(self, result_sha):
         policy = self.directory/'execution-policy.json'
         if not policy.exists() or not json.loads(policy.read_text()).get('require_model_exposure'):
@@ -513,16 +541,9 @@ class Evidence:
         if isinstance(ref,dict) and set(ref)=={'event_id','span_id'}:
             row=self._row(ref['event_id']);alias=self.reverse[row['id']]
             matches=[];available={}
-            for path in (self.directory/'reads').glob('*.json'):
-                proof=json.loads(path.read_text())
-                if proof['input']['case_id']!=self.manifest['case_id'] or digest(proof['result'])!=proof['result_sha256']:
-                    raise ValueError('读取回执签名不符')
-                if not self._exposed(proof['result_sha256']):continue
-                records=[proof['result']] if proof['input']['operation']=='read' else proof['result'].get('records',[])
-                for record in records:
-                    if record['event_id']==alias:
-                        available.update({span['span_id']:span['text'][:50].strip() for span in record.get('spans',[])})
-                        matches.extend(span for span in record.get('spans',[]) if span['span_id']==ref['span_id'])
+            for record in self._citation_records(alias):
+                available.update({span['span_id']:span['text'][:50].strip() for span in record.get('spans',[])})
+                matches.extend(span for span in record.get('spans',[]) if span['span_id']==ref['span_id'])
             if not matches or any(span!=matches[0] for span in matches):
                 raise ValueError('片段编号不在已交付原文或定位有冲突；本记录可用行号与开头='+json.dumps(
                     dict(list(available.items())[:60]),ensure_ascii=False))
@@ -539,14 +560,7 @@ class Evidence:
             if header['restricted'] or not (kind == 'empty_content' and row['chars'] == 0
                     or kind == 'truncated' and header['truncated'] is True or kind == 'occurrence'):
                 raise ValueError('元数据观察与真实记录不符；empty_content只适用于chars=0，truncated只适用于真实截断记录，occurrence必须先交付该记录目录。需要正文事实时请改用已读的{event_id,span_id}或唯一quote。')
-            observed = False
-            for path in (self.directory/'reads').glob('*.json'):
-                proof = json.loads(path.read_text())
-                if proof['input']['case_id'] != self.manifest['case_id'] or digest(proof['result']) != proof['result_sha256']:
-                    raise ValueError('读取回执签名不符')
-                if not self._exposed(proof['result_sha256']):continue
-                records = [proof['result']] if proof['input']['operation'] == 'read' else proof['result'].get('records', [])
-                observed |= any(p['event_id'] == header['event_id'] for p in records)
+            observed = bool(self._citation_records(header['event_id']))
             if not observed:raise ValueError('元数据尚未交付')
             return dict(ref, event_id=row['id'], record_alias=header['event_id'], metadata=header)
         if not isinstance(ref, dict) or set(ref) not in ({'event_id','quote'}, {'event_id','start','end','quote'}):
@@ -565,14 +579,7 @@ class Evidence:
             start=text.find(quote)
             if start<0 or text.find(quote,start+1)>=0:raise ValueError('引文未在记录中唯一逐字出现，请使用read_record/read_window返回的{event_id,span_id}定位，不能自行猜测重复quote')
             end=start+len(quote)
-        delivered = []
-        for path in (self.directory/'reads').glob('*.json'):
-            proof = json.loads(path.read_text())
-            if proof['input']['case_id'] != self.manifest['case_id'] or digest(proof['result']) != proof['result_sha256']:
-                raise ValueError('读取回执签名不符')
-            if not self._exposed(proof['result_sha256']):continue
-            if proof['input']['operation'] == 'read':delivered.append(proof['result'])
-            elif proof['input']['operation'] in {'window','batch','edges','input_contexts','search','period_read','task_context','task_memory'}:delivered.extend(proof['result'].get('records',[]))
+        delivered = self._citation_records(alias)
         reached=start
         for lo,hi in sorted((p['start'],p['end']) for p in delivered if p['event_id']==alias and 'spans' in p):
             if lo>reached:break

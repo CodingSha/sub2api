@@ -24,7 +24,7 @@ Termius 会话是否连接、终端是否有前台任务属于实时状态。先
 
 ## 智用力生产定位
 
-以下为 2026-12-01 已验证的部署基线，后续部署变更应同步更新本节及生产记录：
+以下为 2026-12-02 已验证的部署基线，后续部署变更应同步更新本节及生产记录：
 
 | 对象 | 配置 |
 | --- | --- |
@@ -35,8 +35,10 @@ Termius 会话是否连接、终端是否有前台任务属于实时状态。先
 | 发布制品根目录 | `/data/zhiyongli/releases` |
 | 私有配置与备份根目录 | `/data/zhiyongli/release-private` |
 | 本轮操作包 | `/data/zhiyongli/releases/zhiyongli-worktime-20261201` |
-| 当前主应用镜像 | `sub2api:zhiyongli-feature-6204d61b6` |
-| 当前运行env | `/data/zhiyongli/release-private/pmje24-20261201/runtime-menu.env` |
+| 最新修复包 | `/data/zhiyongli/releases/zhiyongli-runtime-fix-20261202` |
+| 当前主应用镜像 | `sub2api:zhiyongli-runtime-fix-20261202` |
+| 当前Worker镜像 | `zhiyongli-worker:process-20261202-runtime-fix` |
+| 当前运行env | `/data/zhiyongli/release-private/pmje24-20261201/runtime-fix.env` |
 
 通过已连接的生产终端执行下列已验证观察命令：
 
@@ -50,6 +52,8 @@ sudo -n python3 /data/zhiyongli/releases/zhiyongli-worktime-20261201/observe.py
 
 ## 当前评审配置与调度
 
+2026-12-02 10:30已更新应用与唯一Worker的夜间故障修复镜像，当前env为上表`runtime-fix.env`；完整Compose组合及日历层不变。5人程序收尾已接入，第2轮准备103/103完成（50有来源、53零来源），不是103份正式周报告。模型、高推理强度、100次累计上限、评分规则与执行窗口不变；零来源新周期由程序出无数据说明，模型请求0次。详情见[夜间故障修复与验收](docs/ZHIYONGLI_NIGHT_FAILURE_FIX_20261202.md)。下段12/1制品为历史切换记录，不能覆盖本段当前部署。
+
 2026-12-01 16:03 +08:00已切换工作时段合同，调度version4；16:27已追加核验的2027官方日历与共享配置层。17:05将主应用更新为`sub2api:zhiyongli-feature-6204d61b6`，当前env为`/data/zhiyongli/release-private/pmje24-20261201/runtime-menu.env`。Worker仍为`zhiyongli-worker:process-20261201-worktime`，容器未重建；评分、调度、队列与日历均保持。范围证据见[工作时段记录](docs/ZHIYONGLI_WORKTIME_CUTOVER_20261201.md)，当前制品和发布边界见[分支与菜单发布记录](docs/ZHIYONGLI_FEATURE_RELEASE_20261201.md)。
 
 智用力源码已归并并推送至`feature-zhiyongli`。菜单试用名单为`liyu`、`shasp`、`liuwb`，按用户名或邮箱本地段识别；三人显示个人入口，同时具备`admin`角色才显示管理入口。2026-12-01发布前核验`liuwb`为普通用户，因此当前只显示个人入口，本次没有提升任何账号角色。入口实现为`frontend/src/features/zhiyongli/menuAccess.ts`及`AppSidebar.vue`，不替代后端权限校验。
@@ -57,6 +61,7 @@ sudo -n python3 /data/zhiyongli/releases/zhiyongli-worktime-20261201/observe.py
 - 底座固定 **Pi 1.6.1**；评审模型固定 **`deepseek-v4.1-flash-local`**，实际请求的推理强度为 **`high`**。
 - 保留 PMJE 四维，权重 **25% / 30% / 20% / 25%**，八子项、24 个质量判据。模型判断具体质量并引用证据，程序计算分项、维度、总分和评级。整维缺证不补零，四维齐备才出总分。
 - 唯一 Worker、唯一模型执行槽、顺序处理；资源为 **1 CPU、2 GiB、PID48、UID/GID1000、只读根目录**。当前正式执行器每作业累计请求预算上限为 100，已用预算和检查点不因换目录或恢复而清零。
+- 成功冻结且来源记录为0的新周期不进入Pi，使用`source_empty`程序完成证明，不生成分数或评级。工具执行超时等程序故障停止自动模型重试；不得直接提高预算掩盖故障。
 - 所有时刻使用 **Asia/Shanghai**。工作日 **23:00—次日09:00**、周末全天为可执行窗口；窗口开放后有待办就处理，无待办则待命。09:00 起停止发送新的模型请求，保留检查点，后续窗口续跑。
 - 周准备按本周实际法定工作日逐日23:00增量接入，首个法定工作日23:00启动；空周不生成数值评分。最后法定工作日23:00起即可正式评审并自动发布，利用周末完成剩余人员；截止为下一有工作日的周首个法定工作日08:00。本周对应12/7 08:00。错过轮次合并至最近轮次，未完成作业按原检查点继续。
 - 月准备为最后法定工作日前的最近周六00:00及最后法定工作日23:00，保留完整自然月封口；次月首个法定工作日交付月总分与评级。月评与周评采用同一工作时段合同。
@@ -79,6 +84,7 @@ sudo -n python3 /data/zhiyongli/releases/zhiyongli-worktime-20261201/observe.py
 
 ## 状态含义与排查入口
 
+- 12/2五人收尾修复位于`/state/repairs/finish-20261202/<user_id>/`，`finish-replay.json`绑定真实Pi收尾调用、原判断及原累计100次，新模型请求0。原`run-state.json`仍保留历史失败状态；当前准备完成以队列、`production-state.json`指向的修复目录和验签报告共同核对，不能单凭旧`budget_exhausted`判为当前失败。旧错误已归档至该修复根目录的`acceptance/<user_id>/`，未删除历史证据。
 - 新观察入口按范围版本筛选队列；`participants_at_cutover`是切换时账户数103，实时账户名单以当次实际调度为准。`new_scope_account_period_entries`是新范围账户/周期队列项，`completed_round_distribution`按已完成准备轮次统计，均不是用户任务数或正式总分人数。旧`participants/completed`仅保留为历史快照。
 - `requests` 是评审模型请求发出次数，不是员工原始请求数或任务数，也不单凭此数判断全部请求成功。
 - 周中准备的进度在 `preparation-queue.json` 和 `preparation/<周期>-r<轮次>/<user_id>/`；管理页正式 jobs 列表为空，不代表准备流程未运行。

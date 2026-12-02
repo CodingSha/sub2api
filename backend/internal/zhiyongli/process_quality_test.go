@@ -78,8 +78,12 @@ func TestQualityClosureRetainsOriginalCandidateAndLedger(t *testing.T) {
 
 // 由Python真实取证工具和计分器生成的合成合同，不属于员工成绩。
 func qualityResult(t *testing.T) (Result, map[string]any) {
+	return qualityResultFile(t, "testdata/quality-process.json")
+}
+
+func qualityResultFile(t *testing.T, path string) (Result, map[string]any) {
 	t.Helper()
-	raw, err := os.ReadFile("testdata/quality-process.json")
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,6 +98,35 @@ func qualityResult(t *testing.T) (Result, map[string]any) {
 		t.Fatal(err)
 	}
 	return r, body
+}
+
+func TestQualityEmptySourceSkipsModelWithoutManufacturingScores(t *testing.T) {
+	r, _ := qualityResultFile(t, "testdata/quality-empty-process.json")
+	if err := r.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	changes := map[string]func(map[string]any){
+		"非空来源":  func(b map[string]any) { b["coverage"].(map[string]any)["frozen_records"] = json.Number("1") },
+		"缺少来源数": func(b map[string]any) { delete(b["coverage"].(map[string]any), "frozen_records") },
+		"伪装Pi零请求": func(b map[string]any) {
+			p := b["execution_proof"].(map[string]any)
+			p["runtime"] = "pi"
+			p["runtime_version"] = "1.6.1"
+		},
+		"空来源有请求": func(b map[string]any) { b["execution_proof"].(map[string]any)["requests"] = json.Number("1") },
+		"空来源有任务": func(b map[string]any) { b["tasks"] = []any{map[string]any{"id": "fake"}} },
+		"空来源有引用": func(b map[string]any) { b["citations"] = map[string]any{"fake": map[string]any{}} },
+	}
+	for name, change := range changes {
+		t.Run(name, func(t *testing.T) {
+			r, b := qualityResultFile(t, "testdata/quality-empty-process.json")
+			change(b)
+			sealFormal(t, &r, b)
+			if r.Validate() == nil {
+				t.Fatal("错误空来源证明被接受")
+			}
+		})
+	}
 }
 
 func TestQualityPythonReportAndTampering(t *testing.T) {

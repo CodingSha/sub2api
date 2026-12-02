@@ -87,6 +87,7 @@ def remember(state,job,root):
     reused=read(execution/'closure-reuse.json')
     if reused:execution=Path(reused['parent'])
     candidate=read(execution/'submitted.json')
+    if not candidate['analysis']['tasks']:return
     key=job['period_type']+'-'+str(job['period_start'])
     save(state/'facts'/str(job['user_id'])/(key+'.json'),dict(directory=str(execution),candidate_sha256=digest(candidate)))
 

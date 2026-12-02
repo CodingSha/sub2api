@@ -168,6 +168,7 @@ func (r *Result) validateQualityProcess(report map[string]json.RawMessage) error
 		} `json:"model_settings"`
 		Coverage struct {
 			Complete bool `json:"source_complete"`
+			Frozen   *int `json:"frozen_records"`
 		} `json:"coverage"`
 		Source struct {
 			UserID         string `json:"user_id"`
@@ -226,7 +227,17 @@ func (r *Result) validateQualityProcess(report map[string]json.RawMessage) error
 		}
 		budgetCase = c.ParentCase
 	}
-	if body.Status != "validated" || !body.Coverage.Complete || body.Model.Effort != "high" || body.Execution.Runtime != "pi" || body.Execution.Version != "1.6.1" || !hashValid(body.Execution.Ledger) || !qualityRequestBudget(body.Execution.Requests, body.Execution.Repair, budgetCase) {
+	// 已成功冻结的零来源周期没有模型判断，不能为生成“无数据”说明而调用模型。
+	emptySource := body.Execution.Runtime == "source_empty" && body.Execution.Version == "1" && body.Execution.Requests == 0 && body.Execution.Repair == nil && body.Closure == nil && body.Coverage.Frozen != nil && *body.Coverage.Frozen == 0 && len(body.Tasks) == 0 && len(body.Citations) == 0
+	if emptySource {
+		for _, item := range body.Items {
+			if item.State != "unobservable" || len(item.Quality.Observations) != 0 || item.Gap || item.Blocking {
+				return invalid("空来源报告不能含表现判断")
+			}
+		}
+	}
+	modelExecution := body.Execution.Runtime == "pi" && body.Execution.Version == "1.6.1" && qualityRequestBudget(body.Execution.Requests, body.Execution.Repair, budgetCase)
+	if body.Status != "validated" || !body.Coverage.Complete || body.Model.Effort != "high" || !hashValid(body.Execution.Ledger) || !(emptySource || modelExecution) {
 		return invalid("质量报告缺少正式执行证明")
 	}
 	if r.PolicyVersions.Rules != QualityProcessRule || r.PolicyVersions.Scale != FormalProcessReportVersion || body.Calculation.Version != QualityProcessRule {
