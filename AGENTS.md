@@ -51,6 +51,13 @@ sudo -n python3 /data/zhiyongli/releases/zhiyongli-worktime-20261201/observe.py
 
 现有生产 Compose 组合包含原应用及附加覆盖配置，不能把仓库中的单个 Compose 示例当成完整生产组合。部署细节、镜像摘要、配置位置和回退记录见 [生产发布记录](docs/ZHIYONGLI_PRODUCTION_RELEASE_20261201.md)。凭据值、DSN、Token、员工原文和数据库备份不写入本文件或其他可提交文档。
 
+## 应用构建与版本边界
+
+- 智用力是同一AIHub应用中的模块，任何修改不得覆盖sub2api应用版本、共享品牌、原有页面或服务行为。当前上游应用版本以`backend/cmd/server/VERSION`为准；智用力规则、Worker版本和镜像标签均不能写入`main.Version`或页面版本字段。
+- 生产应用必须先在`feature-zhiyongli`提交并推送，再从该分支干净源码构建。使用`python3 tools/zhiyongli/build_app.py --output <本轮制品目录> --cache <Go缓存目录>`，直接嵌入源码VERSION，记录真实提交及前端文件摘要；不再临时编造Go版本参数。重型制品与缓存按SSD规则存放。
+- 使用`deploy/zhiyongli-process-20261130/Dockerfile.app`封装时，传入清单中的`APP_VERSION`与`APP_COMMIT`；镜像构建必须核对二进制实际版本和提交，OCI标签同步真实源码信息。已有前端没有变更时保留原嵌入文件，发布前核对摘要一致。
+- 只有Worker变更时只更新唯一Worker。主应用确需更新时，保留完整Compose配置、当前Worker、数据服务与评审状态，发布后同时验证二进制、版本接口和实际页面显示，不能只检查容器healthy。
+
 ## 当前评审配置与调度
 
 2026-12-02已仅更新唯一Worker的自动清理版本，当前镜像/env为上表；原完整Compose与共享日历层后追加`/data/zhiyongli/releases/zhiyongli-retention-20261202/retention.yml`，只设置Worker日志20MiB×3轮转。应用、PostgreSQL和Redis未更新。清理在允许窗口的任务之间执行，仅回收当前范围内已完成、被替代且无引用的准备目录和无快照引用的缓存；保留正式周/月、最新准备、待续任务及递归恢复依赖，不按昨天整目录删除。最新状态在`/state/retention-status.json`，明细回执在`/state/maintenance/retention/`保留30天。不得绕过worker/model锁或执行全局Docker清理。详见[数据清理与生产验收](docs/ZHIYONGLI_RETENTION_20261202.md)。
