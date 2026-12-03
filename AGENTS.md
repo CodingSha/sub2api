@@ -40,8 +40,8 @@ Termius 会话是否连接、终端是否有前台任务属于实时状态。先
 | 应用版本恢复包 | `/data/zhiyongli/releases/zhiyongli-version-20261202` |
 | 评审方案分层发布包 | `/data/zhiyongli/releases/zhiyongli-plan-20261202` |
 | 当前主应用镜像 | `sub2api:0.2.27-zhiyongli-6338c1180` |
-| 当前Worker镜像 | `zhiyongli-worker:process-20261203-fix-6338c1180` |
-| 当前运行env | `/data/zhiyongli/release-private/pmje24-20261201/runtime-20261203.env` |
+| 当前Worker镜像 | `zhiyongli-worker:process-20261203-daytime-9a76b659f` |
+| 当前运行env | `/data/zhiyongli/release-private/pmje24-20261201/runtime-daytime-20261203.env` |
 
 通过已连接的生产终端执行下列已验证观察命令：
 
@@ -62,7 +62,7 @@ sudo -n python3 /data/zhiyongli/releases/zhiyongli-worktime-20261201/observe.py
 
 ## 当前评审配置与调度
 
-2026-12-03已统一发布sub2api 0.2.27与执行依赖/恢复修复，来源提交`6338c1180`。页面、版本接口、二进制及唯一Worker核验通过，数据库与Redis未重建，原事实、分数、请求用量和检查点保持。56个有来源的第三轮失败作业已登记一次受控恢复，token为`runtime-fix-20261203-6338c1180`，等待12/3 23:00原执行窗口；不是56人已经重新完成。49个已完成零来源作业不重跑，未开放白天模型调用。真实失败检查点的初始化及目录读取预检通过，新增模型请求0。详见[统一发布与恢复登记](docs/ZHIYONGLI_UPGRADE_RELEASE_20261203.md)。下述12/2部署为历史记录，当前镜像和env以上表为准。
+2026-12-03已统一发布sub2api 0.2.27与执行依赖/恢复修复，来源提交`6338c1180`。页面、版本接口、二进制及唯一Worker核验通过，数据库与Redis未重建，原事实、分数、请求用量和检查点保持。56个有来源的第三轮失败作业已登记一次受控恢复，token为`runtime-fix-20261203-6338c1180`，最初等待12/3 23:00原执行窗口。用户随后明确要求即时处理，13:48仅更新唯一Worker至`9a76b659f`，启用精确限定这56个第三轮原作业的一次性白天许可，22:55失效且完成提前收回；49个已完成零来源不重跑。13:50已实查原作业107的第5次执行有19个新模型请求与19份HTTP回执，high、继承6次用量、累计预算100；不是56人已经重新完成。今晚23:00今日增量仍正常接入，详见[单次白天续跑](docs/ZHIYONGLI_DAYTIME_RECOVERY_20261203.md)。真实失败检查点的初始化及目录读取预检通过，新增模型请求0。详见[统一发布与恢复登记](docs/ZHIYONGLI_UPGRADE_RELEASE_20261203.md)。下述12/2部署为历史记录，当前镜像和env以上表为准。
 
 2026-12-02 17:36:45已发布评审方案分层能力，17:42:48独立核验完成。源码提交`df8383111`，应用版本仍为`0.2.25`；只更新主应用与唯一Worker，PostgreSQL和Redis容器保持。未设置新方案选择及生效周，当前仍执行PMJE。103份准备报告、5份程序收尾、队列、日历、调度和请求记录数量保持。详见[分层能力生产发布](docs/ZHIYONGLI_PLAN_RELEASE_20261202.md)。
 
@@ -102,7 +102,7 @@ sudo -n python3 /data/zhiyongli/releases/zhiyongli-worktime-20261201/observe.py
 
 ## 状态含义与排查入口
 
-- 2026-12-03 09:39实查：11/30周第三轮105账户，49零来源完成、56有来源需处理。默认执行快照漏带`plan`运行源码，恢复另遇`execution-policy.json`冲突；同日已发布修复并为56人登记恢复，等待当晚23:00窗口。详见[12月3日修复原因](docs/ZHIYONGLI_RUNTIME_FIX_20261203.md)及[发布与恢复回执](docs/ZHIYONGLI_UPGRADE_RELEASE_20261203.md)。旧失败目录、错误和累计账簿保留，核对后续新attempt与恢复登记判断是否发生新故障，不重复授权或重置预算。
+- 2026-12-03 09:39实查：11/30周第三轮105账户，49零来源完成、56有来源需处理。默认执行快照漏带`plan`运行源码，恢复另遇`execution-policy.json`冲突；同日已发布修复并为56人登记恢复；用户后续要求即时处理，13:48按单次56人第三轮白天许可启动。详见[12月3日修复原因](docs/ZHIYONGLI_RUNTIME_FIX_20261203.md)及[发布与恢复回执](docs/ZHIYONGLI_UPGRADE_RELEASE_20261203.md)。旧失败目录、错误和累计账簿保留，核对后续新attempt与恢复登记判断是否发生新故障，不重复授权或重置预算。
 - 12/2五人收尾修复位于`/state/repairs/finish-20261202/<user_id>/`，`finish-replay.json`绑定真实Pi收尾调用、原判断及原累计100次，新模型请求0。原`run-state.json`仍保留历史失败状态；当前准备完成以队列、`production-state.json`指向的修复目录和验签报告共同核对，不能单凭旧`budget_exhausted`判为当前失败。旧错误已归档至该修复根目录的`acceptance/<user_id>/`，未删除历史证据。
 - 新观察入口按范围版本筛选队列；`participants_at_cutover`是切换时账户数103，实时账户名单以当次实际调度为准。`new_scope_account_period_entries`是新范围账户/周期队列项，`completed_round_distribution`按已完成准备轮次统计，均不是用户任务数或正式总分人数。旧`participants/completed`仅保留为历史快照。
 - `requests` 是评审模型请求发出次数，不是员工原始请求数或任务数，也不单凭此数判断全部请求成功。
