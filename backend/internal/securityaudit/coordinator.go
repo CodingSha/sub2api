@@ -39,11 +39,16 @@ func NewCoordinatorWithWhitelist(legacy LegacyEngine, prompt PromptEngine, exemp
 	return &Coordinator{legacy: legacy, prompt: prompt, exemptions: exemptions}
 }
 
+// IsUserExempt 供选号后的审核路径复用同一用户豁免规则。
+func (c *Coordinator) IsUserExempt(ctx context.Context, userID int64) bool {
+	return c != nil && userID > 0 && c.exemptions != nil && c.exemptions.IsAuditWhitelisted(ctx, userID)
+}
+
 func (c *Coordinator) Check(ctx context.Context, req Request) Decision {
 	if c == nil {
 		return allowDecision(nil, nil)
 	}
-	if req.UserID > 0 && c.exemptions != nil && c.exemptions.IsAuditWhitelisted(ctx, req.UserID) {
+	if c.IsUserExempt(ctx, req.UserID) {
 		return allowDecision(nil, nil)
 	}
 	mode := ModeOff
@@ -101,7 +106,7 @@ func (c *Coordinator) checkBlocking(ctx context.Context, req Request) Decision {
 }
 
 func (c *Coordinator) checkLegacy(ctx context.Context, req Request) (*LegacyDecision, error) {
-	if c.legacy == nil {
+	if c.legacy == nil || req.SkipLegacy {
 		return nil, nil
 	}
 	return c.legacy.Check(ctx, req)
