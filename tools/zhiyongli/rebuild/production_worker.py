@@ -207,6 +207,9 @@ def preparation(plan,state,source_dsn,runner,excluded,*,bootstrap_only=False):
     from disk_guard import require_space
     now=datetime.now(TZ);stamp=now.timestamp()
     journal=state/'preparation-queue.json';queue=read(journal) or {};candidates=[]
+    from .bootstrap_window import authorization,allowed as bootstrap_allowed,PERMIT
+    permit=authorization(state,now) if bootstrap_only else None
+    if bootstrap_only and permit is None:return False
     week=date.fromisoformat(plan['week_start']);periods=[('week',week,week+timedelta(days=7))]
     if plan.get('month_start'):
         month=date.fromisoformat(plan['month_start']);end=(month.replace(day=28)+timedelta(days=4)).replace(day=1)
@@ -222,11 +225,16 @@ def preparation(plan,state,source_dsn,runner,excluded,*,bootstrap_only=False):
             if ready is not None and now>=ready:continue
         number=due_round(kind,start,end,now,worktime=worktime)
         if number is None:continue
-        if bootstrap_only and (kind!='week' or number!=1):continue
+        if bootstrap_only and (kind!='week' or number!=permit.get('round',1) or str(start)!=permit['week_start']):continue
         for user in plan['users']:
             rule=plan.get('rules_versions',{}).get(kind,RULE)
             suffix=('-plan'+digest(rule)[:16]) if rule.startswith('plan:') else ''
             identity=f"{kind}-{start}-{user['user_id']}"+(f'-{VERSION}' if worktime else '')+suffix;entry=queue.get(identity,{})
+            if bootstrap_only and permit['version']==2:
+                # 白天恢复只认名单内已经登记的原作业，不能创建其他人员或轮次。
+                if str(user['user_id']) not in permit['user_ids'] or entry.get('pending_round')!=permit['round'] or not entry.get('pending_directory'):continue
+                expected=state/'preparation'/f"week-{start}-r{permit['round']}-{permit['scope_version']}"/str(user['user_id'])
+                if Path(entry['pending_directory']).resolve()!=expected.resolve() or not expected.is_dir() or not bootstrap_allowed(state,now,expected):continue
             if entry.get('completed_round')==number or entry.get('not_before',0)>stamp:continue
             candidates.append((entry.get('last_attempted_at',0),0 if kind=='week' else 1,
                 int(user['user_id']),identity,entry,kind,start,end,user,number))
@@ -251,7 +259,6 @@ def preparation(plan,state,source_dsn,runner,excluded,*,bootstrap_only=False):
             save(root/'finished.json',dict(at=time.time(),state='facts_ready'))
             entry.update(completed_round=pending_round,not_before=0);entry.pop('pending_directory');entry.pop('pending_round')
             if kind=='week' and pending_round==1 and all(queue.get(f"week-{start}-{user['user_id']}",{}).get('completed_round',0)>=1 for user in plan['users']):
-                from .bootstrap_window import authorization,PERMIT
                 if authorization(state,now):
                     save(state/'control/daytime-completed.json',dict(week_start=str(start),users=len(plan['users']),at=time.time()))
                     (state/PERMIT).unlink()
@@ -261,6 +268,10 @@ def preparation(plan,state,source_dsn,runner,excluded,*,bootstrap_only=False):
             save(failed,dict(at=time.time(),state='preparation_failed',error_type=type(error).__name__))
             entry.update(not_before=stamp+24*3600)
         save(journal,queue)
+        if permit and permit['version']==2 and all(queue.get(f"week-{permit['week_start']}-{uid}-{permit['scope_version']}",{}).get('completed_round',0)>=permit['round'] for uid in permit['user_ids']):
+            save(state/'control/daytime-completed.json',dict(permit=permit,users=len(permit['user_ids']),at=time.time()))
+            # 仅收回本次许可，避免覆盖运维刚更换的另一份许可。
+            if authorization(state,datetime.now(TZ))==permit:(state/PERMIT).unlink()
         return True
     return False
 
