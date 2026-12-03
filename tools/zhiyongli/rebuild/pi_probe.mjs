@@ -48,10 +48,10 @@ state.tool_error_limit=contract.maxToolErrors||null;
 if (options.contract) state.contract_sha256 = createHash('sha256').update(fs.readFileSync(options.contract)).digest('hex');
 state.request_receipts = {};
 save('run-state.json', state);
-contract.prepare?.(root);
 let session;
 let timer;
 try {
+  contract.prepare?.(root);
   const modules = path.join(options.runtime, 'node_modules');
   const installed=JSON.parse(fs.readFileSync(path.join(modules,'@earendil-works/pi-coding-agent/package.json'),'utf8'));
   if(installed.version!==state.runtime_version)throw new Error('Pi实际安装版本与固定合同不符');
@@ -207,6 +207,12 @@ try {
   state.state = 'completed';
   state.last_text = session.getLastAssistantText();
 } catch (error) {
+  // 初始化失败尚未进入模型；完整记录故障并阻止执行器自动重试同一程序错误。
+  if (state.state === 'preparing') {
+    state.stop_cause = 'needs_review';
+    state.tool_execution_failure = true;
+    save('review-required.json', { state: 'needs_review', reason: '执行初始化失败，尚未发送模型请求', error_type: error.name });
+  }
   state.state = state.pending_request ? 'needs_receipt_review' : state.stop_cause === 'window_paused' ? 'paused' : state.stop_cause === 'needs_review' ? 'needs_review'
     : state.stop_cause === 'context_budget_exhausted' ? 'context_budget_exhausted'
     : ['output_limit','provider_failure'].includes(state.stop_cause) ? state.stop_cause : state.stop_cause === 'request_budget_exhausted'

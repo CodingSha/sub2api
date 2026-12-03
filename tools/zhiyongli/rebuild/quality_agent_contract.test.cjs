@@ -10,6 +10,10 @@ try {
     error=Object.assign(new Error('合成程序故障'),{code,stderr:''});
     assert.throws(()=>contract.dispatch('finish_analysis',{},'/fixture'),new RegExp('TOOL_EXECUTION_FAILURE:'+code));
   }
+  for(const type of ['ModuleNotFoundError','ImportError','KeyError','TypeError','AttributeError']) {
+    error=Object.assign(new Error('合成程序故障'),{status:1,stderr:`trace\n${type}: synthetic failure\n`});
+    assert.throws(()=>contract.dispatch('task_overview',{},'/fixture'),/TOOL_EXECUTION_FAILURE:CONTRACT:task_overview/);
+  }
   error=Object.assign(new Error('合成校验失败'),{status:1,stderr:'trace\nValueError: 真实引用未交付\n'});
   assert.throws(()=>contract.dispatch('finish_analysis',{},'/fixture'),/ValueError: 真实引用未交付/);
 } finally {child.execFileSync=original;}

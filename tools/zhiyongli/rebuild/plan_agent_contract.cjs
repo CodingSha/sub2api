@@ -4,7 +4,6 @@ const commonTools=require('./quality_agent_contract.cjs').tools;
 const {execFileSync}=require('node:child_process');
 const fs=require('node:fs');
 const path=require('node:path');
-const {createHash}=require('node:crypto');
 const s={type:'string',required:true};
 const strings={type:'array',items:{type:'string'},maxItems:8,required:true};
 const choice=values=>({...s,enum:values});
@@ -23,13 +22,8 @@ module.exports={...base,
  },
  prepare:directory=>{
   base.prepare(directory);
-  const folder=path.join(directory,'implementation/tools/zhiyongli/plan');fs.mkdirSync(folder,{recursive:true,mode:0o700});
   const manifestPath=path.join(directory,'implementation-manifest.json');
   const manifest=JSON.parse(fs.readFileSync(manifestPath,'utf8'));
-  for(const name of fs.readdirSync(path.join(__dirname,'../plan')).filter(n=>n.endsWith('.py')&&!n.startsWith('test_'))){
-   const bytes=fs.readFileSync(path.join(__dirname,'../plan',name));fs.writeFileSync(path.join(folder,name),bytes,{mode:0o600,flag:'wx'});
-   manifest.files['../plan/'+name]=createHash('sha256').update(bytes).digest('hex');
-  }
   manifest.plan_sha256=JSON.parse(fs.readFileSync(path.join(directory,'review-plan.json'),'utf8')).sha256;
   fs.writeFileSync(manifestPath,JSON.stringify(manifest),{mode:0o600});
  },

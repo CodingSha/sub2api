@@ -100,6 +100,7 @@ sudo -n python3 /data/zhiyongli/releases/zhiyongli-worktime-20261201/observe.py
 
 ## 状态含义与排查入口
 
+- 2026-12-03 09:39实查：11/30周第三轮105账户，49零来源完成、56有来源需处理。默认执行快照漏带`plan`运行源码，恢复另遇`execution-policy.json`冲突；本地修复已验证但用户要求暂不发布。详见[12月3日执行修复与恢复交接](docs/ZHIYONGLI_RUNTIME_FIX_20261203.md)。仅替换镜像不会自动补齐已耗尽恢复轮次的准备作业，不删除旧检查点或重置预算；以后续正式发布及恢复回执为准。
 - 12/2五人收尾修复位于`/state/repairs/finish-20261202/<user_id>/`，`finish-replay.json`绑定真实Pi收尾调用、原判断及原累计100次，新模型请求0。原`run-state.json`仍保留历史失败状态；当前准备完成以队列、`production-state.json`指向的修复目录和验签报告共同核对，不能单凭旧`budget_exhausted`判为当前失败。旧错误已归档至该修复根目录的`acceptance/<user_id>/`，未删除历史证据。
 - 新观察入口按范围版本筛选队列；`participants_at_cutover`是切换时账户数103，实时账户名单以当次实际调度为准。`new_scope_account_period_entries`是新范围账户/周期队列项，`completed_round_distribution`按已完成准备轮次统计，均不是用户任务数或正式总分人数。旧`participants/completed`仅保留为历史快照。
 - `requests` 是评审模型请求发出次数，不是员工原始请求数或任务数，也不单凭此数判断全部请求成功。

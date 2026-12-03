@@ -3,8 +3,26 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
 const { createHash } = require('node:crypto');
+const { execFileSync } = require('node:child_process');
+
+function preparePolicy(directory) {
+  const file = path.join(directory, 'execution-policy.json');
+  const parentFile = path.join(directory, 'resume-parent.json');
+  const parent = fs.existsSync(parentFile) ? JSON.parse(fs.readFileSync(parentFile, 'utf8')) : null;
+  if (!fs.existsSync(file)) {
+    if (parent?.files['execution-policy.json']) throw new Error('继承执行策略缺失，不能重建默认策略');
+    fs.writeFileSync(file, JSON.stringify({ require_model_exposure: true }), { mode: 0o600, flag: 'wx' });
+    return;
+  }
+  // 恢复目录只能继承有父记录摘要的策略，不能因文件已存在而重写或放宽核验。
+  const bytes = fs.readFileSync(file);
+  if (!parent?.files['execution-policy.json']
+      || createHash('sha256').update(bytes).digest('hex') !== parent.files['execution-policy.json']
+      || JSON.parse(bytes).require_model_exposure !== true) throw new Error('继承执行策略缺少有效来源或已改变');
+}
 
 function prepare(directory) {
+  preparePolicy(directory);
   const snapshot = path.join(directory, 'implementation/tools/zhiyongli/rebuild');
   fs.mkdirSync(snapshot, { recursive: true, mode: 0o700 });
   const files = {};
@@ -13,9 +31,23 @@ function prepare(directory) {
     fs.writeFileSync(path.join(snapshot, name), bytes, { mode: 0o600, flag: 'wx' });
     files[name] = createHash('sha256').update(bytes).digest('hex');
   }
+  // 默认PMJE同样依赖方案运行时；所有合同共用同一份完整执行源码。
+  const planSource = path.join(__dirname, '../plan');
+  const planTarget = path.join(snapshot, '../plan');
+  fs.mkdirSync(planTarget, { recursive: true, mode: 0o700 });
+  for (const name of fs.readdirSync(planSource).filter(name => name.endsWith('.py') && !name.startsWith('test_'))) {
+    const bytes = fs.readFileSync(path.join(planSource, name));
+    fs.writeFileSync(path.join(planTarget, name), bytes, { mode: 0o600, flag: 'wx' });
+    files['../plan/' + name] = createHash('sha256').update(bytes).digest('hex');
+  }
   fs.writeFileSync(path.join(directory, 'implementation-manifest.json'), JSON.stringify({ files }), { mode: 0o600, flag: 'wx' });
-  fs.writeFileSync(path.join(directory, 'execution-policy.json'),
-    JSON.stringify({ require_model_exposure: true }), { mode: 0o600, flag: 'wx' });
+  // 在发送任何模型请求前从隔离目录加载实际工具，缺依赖直接作为程序故障退出。
+  if (fs.existsSync(path.join(directory, 'task-index.json'))) {
+    execFileSync(process.env.ZHIYONGLI_REBUILD_PYTHON || 'python3', ['-B', '-c',
+      'from pathlib import Path; import sys; from tools.zhiyongli.rebuild import quality_agent, plan_agent; quality_agent.task_agent.definition(Path(sys.argv[1]))',
+      directory], { cwd: path.join(directory, 'implementation'), encoding: 'utf8', timeout: 60000,
+      maxBuffer: 256000, stdio: ['ignore', 'pipe', 'pipe'] });
+  }
 }
 
 function expose(directory, content, requestNumber) {
