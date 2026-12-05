@@ -1,6 +1,7 @@
 """验证定向E规则的取证边界及P/M/J冻结，不以工具名称代替执行证据。"""
 import copy
 import unittest
+from unittest.mock import patch
 
 from . import test_evidence as fixtures
 from .efficiency import prepare,dispatch,validate_case,compose
@@ -55,6 +56,14 @@ class EfficiencyTests(unittest.TestCase):
     def test_ai_claim_is_not_a_skill_execution_receipt(self):
         value=self.case();value.update(capability_kind='skill',capability_name='检查技能',execution_state='completed')
         with self.assertRaisesRegex(ValueError,'AI自报'):validate_case(self.evidence,value)
+
+    def test_tool_result_cannot_be_used_as_personal_trigger(self):
+        original = self.evidence._header
+        def tool_header(row):
+            return dict(original(row), kind='tool_result', protocol_role='tool')
+        with patch.object(self.evidence, '_header', side_effect=tool_header):
+            with self.assertRaisesRegex(ValueError, '不能替代本人'):
+                validate_case(self.evidence, self.case())
 
     def test_saved_short_quotes_keep_source_validation_and_actor_boundary(self):
         value=self.case()

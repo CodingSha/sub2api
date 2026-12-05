@@ -112,7 +112,7 @@ def validate_case(evidence,value,*,saved_facts=False):
     if not value['trigger_refs']:raise ValueError('须引用用户任务触发或持续委托依据')
     for ref in value['trigger_refs']:
         row=evidence._row(ref['event_id']);header=evidence._header(row)
-        if header['kind']=='tool_call' or header['protocol_role']=='assistant':raise ValueError('AI或工具动作不能替代本人任务/委托')
+        if header['kind'] in {'tool_call','tool_result'} or header['protocol_role']=='assistant':raise ValueError('AI或工具动作不能替代本人任务/委托')
         body=zlib.decompress(evidence.db.execute('SELECT compressed FROM bodies WHERE sha256=?',(row['body_sha256'],)).fetchone()[0]).decode()
         if agent_envelope(body):raise ValueError('其他Agent封套不能当作本人触发')
     if value['trigger_mode']=='standing_delegation' and not value['definition_refs']:

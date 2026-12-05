@@ -18,6 +18,7 @@ from .timeline import digest
 from .backend_bundle import convert
 from .privacy import VERSION as REDACTION_VERSION
 from .publication_view import publication_report,VERSION as PUBLICATION_VERSION
+from .publication_repair import VERSION as PUBLICATION_REPAIR_VERSION
 
 RULE='pmje24-task-quality-20261130.1'
 LEGACY_RULE='pmje8-quality-aspects-20261129.1'
@@ -115,8 +116,9 @@ def publication_target(root,bundle):
     if (root/'import.json').exists() or (root/'import-checked.json').exists():
         raise ValueError('已接入报告不能自动替换导出正文，须走正式复评')
     quality=any(row['process_report'].get('publication_view') for row in reports)
-    exported=dict(bundle,reports=reports);target=root/('publication-view-v1' if quality else 'redacted-publication-v1')
-    proof=dict(version=PUBLICATION_VERSION if quality else REDACTION_VERSION,source_bundle_sha256=digest(bundle),
+    repaired=any(row['process_report'].get('publication_repairs') for row in reports)
+    exported=dict(bundle,reports=reports);target=root/('publication-repair-v1' if repaired else 'publication-view-v1' if quality else 'redacted-publication-v1')
+    proof=dict(version=PUBLICATION_REPAIR_VERSION if repaired else PUBLICATION_VERSION if quality else REDACTION_VERSION,source_bundle_sha256=digest(bundle),
                publication_bundle_sha256=digest(exported))
     previous=read(target/'publication-parent.json')
     if previous and previous!=proof:raise ValueError('脱敏导出修订与原包绑定不一致')

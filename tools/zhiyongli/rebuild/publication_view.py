@@ -3,6 +3,7 @@ from copy import deepcopy
 
 from .privacy import publication_report as redact
 from .quality_rule import VERSION as QUALITY_RULE
+from .publication_repair import publication_report as repair
 from .timeline import digest
 
 VERSION='publication-task-quality-20261130.1'
@@ -26,10 +27,10 @@ def summary(report):
 
 def publication_report(report):
     if report.get('rule',{}).get('rule_id')!=QUALITY_RULE:
-        return redact(report)
+        return repair(redact(report))
     if report.get('sha256')!=digest({k:v for k,v in report.items() if k!='sha256'}):
         raise ValueError('公开投影前的原报告摘要不符')
-    projected=redact(report)
+    projected=repair(redact(report))
     if projected.get('publication_view'):
         if projected['publication_view']['version']!=VERSION or projected['summary']!=summary(projected):
             raise ValueError('用户总览与已验证统计不一致')

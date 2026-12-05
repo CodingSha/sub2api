@@ -120,6 +120,10 @@ def capability(evidence, saved, row):
     result.update(task=task['title'],goal=task['goal'])
     for name in ('trigger','definition','execution'):
         result[name+'_refs'] = fact_refs(facts,row[name+'_fact_ids'])
+    # 复合事实可同时引用用户和工具；触发依据只取其中的用户/委托部分。
+    from .publication_repair import human_trigger
+    result['trigger_refs'] = [ref for ref in result['trigger_refs']
+                              if human_trigger(evidence._header(evidence._row(ref['event_id'])))]
     if row['workflow_origin'] == 'personal_preset' and not result['definition_refs']:
         raise ValueError('个人预设须有实际定义或约定，不能把AI临时组织冒称个人沉淀')
     result['steps'] = []
