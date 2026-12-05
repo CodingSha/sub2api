@@ -24,7 +24,7 @@ Termius 会话是否连接、终端是否有前台任务属于实时状态。先
 
 ## 智用力生产定位
 
-以下为 2026-12-03 已验证的部署基线，后续部署变更应同步更新本节及生产记录：
+以下为 2026-12-05 已验证的部署基线，后续部署变更应同步更新本节及生产记录：
 
 | 对象 | 配置 |
 | --- | --- |
@@ -36,12 +36,13 @@ Termius 会话是否连接、终端是否有前台任务属于实时状态。先
 | 私有配置与备份根目录 | `/data/zhiyongli/release-private` |
 | 本轮操作包 | `/data/zhiyongli/releases/zhiyongli-worktime-20261201` |
 | 最新统一发布与修复包 | `/data/zhiyongli/releases/aihub-20261203` |
+| 周评发布兼容修复包 | `/data/zhiyongli/releases/zhiyongli-publication-20261205` |
 | 清理机制发布包 | `/data/zhiyongli/releases/zhiyongli-retention-20261202` |
 | 应用版本恢复包 | `/data/zhiyongli/releases/zhiyongli-version-20261202` |
 | 评审方案分层发布包 | `/data/zhiyongli/releases/zhiyongli-plan-20261202` |
 | 当前主应用镜像 | `sub2api:0.2.27-zhiyongli-6338c1180` |
-| 当前Worker镜像 | `zhiyongli-worker:process-20261203-daytime-9a76b659f` |
-| 当前运行env | `/data/zhiyongli/release-private/pmje24-20261201/runtime-daytime-20261203.env` |
+| 当前Worker镜像 | `zhiyongli-worker:process-20261205-publication-b9ec0a394` |
+| 当前运行env | `/data/zhiyongli/release-private/pmje24-20261201/runtime-publication-20261205.env` |
 
 通过已连接的生产终端执行下列已验证观察命令：
 
@@ -61,6 +62,8 @@ sudo -n python3 /data/zhiyongli/releases/zhiyongli-worktime-20261201/observe.py
 - 只有Worker变更时只更新唯一Worker。主应用确需更新时，保留完整Compose配置、当前Worker、数据服务与评审状态，发布后同时验证二进制、版本接口和实际页面显示，不能只检查容器healthy。
 
 ## 当前评审配置与调度
+
+2026-12-05 20:47仅更新唯一Worker，源码提交`b9ec0a394`，修复复合事实的触发引用混入工具回执及发布上下文含NUL字符导致的报告接入失败。20:48原作业2222、2235分别取得Run1706、1707并发布，新增模型请求0，原评分、证据和请求用量保留。20:49数据库实查本周107/107作业完成、107份正式报告published，其中59份有总分、48份观察说明，失败/运行/排队均0；20:50核验Worker健康、调度ready、无暂停及顶层错误。主应用、PostgreSQL及Redis容器保持；当前镜像/env以上表为准。正式报告按人完成即发布，不统一等待周一；本周交付截止仍为12/7 08:00。详见[周评发布修复与验收](docs/ZHIYONGLI_PUBLICATION_FIX_20261205.md)。下述12/3及更早操作为历史记录。
 
 2026-12-03已统一发布sub2api 0.2.27与执行依赖/恢复修复，来源提交`6338c1180`。页面、版本接口、二进制及唯一Worker核验通过，数据库与Redis未重建，原事实、分数、请求用量和检查点保持。56个有来源的第三轮失败作业已登记一次受控恢复，token为`runtime-fix-20261203-6338c1180`，最初等待12/3 23:00原执行窗口。用户随后明确要求即时处理，13:48仅更新唯一Worker至`9a76b659f`，启用精确限定这56个第三轮原作业的一次性白天许可，22:55失效且完成提前收回；49个已完成零来源不重跑。13:50已实查原作业107的第5次执行有19个新模型请求与19份HTTP回执，high、继承6次用量、累计预算100；不是56人已经重新完成。今晚23:00今日增量仍正常接入，详见[单次白天续跑](docs/ZHIYONGLI_DAYTIME_RECOVERY_20261203.md)。真实失败检查点的初始化及目录读取预检通过，新增模型请求0。详见[统一发布与恢复登记](docs/ZHIYONGLI_UPGRADE_RELEASE_20261203.md)。下述12/2部署为历史记录，当前镜像和env以上表为准。
 
