@@ -24,7 +24,7 @@ Termius 会话是否连接、终端是否有前台任务属于实时状态。先
 
 ## 智用力生产定位
 
-以下为 2026-12-05 已验证的部署基线，后续部署变更应同步更新本节及生产记录：
+以下为 2026-12-08 已验证的部署基线，后续部署变更应同步更新本节及生产记录：
 
 | 对象 | 配置 |
 | --- | --- |
@@ -40,9 +40,11 @@ Termius 会话是否连接、终端是否有前台任务属于实时状态。先
 | 清理机制发布包 | `/data/zhiyongli/releases/zhiyongli-retention-20261202` |
 | 应用版本恢复包 | `/data/zhiyongli/releases/zhiyongli-version-20261202` |
 | 评审方案分层发布包 | `/data/zhiyongli/releases/zhiyongli-plan-20261202` |
-| 当前主应用镜像 | `sub2api:0.2.27-zhiyongli-6338c1180` |
+| 当前主应用镜像 | `sub2api:0.2.28-zhiyongli-f4dddd584` |
 | 当前Worker镜像 | `zhiyongli-worker:process-20261205-publication-b9ec0a394` |
-| 当前运行env | `/data/zhiyongli/release-private/pmje24-20261201/runtime-publication-20261205.env` |
+| 当前主应用env | `/data/zhiyongli/release-private/aihub-20261208/runtime-app-0.2.28.env` |
+| 当前Worker env | `/data/zhiyongli/release-private/pmje24-20261201/runtime-publication-20261205.env` |
+| 本次应用升级包 | `/data/zhiyongli/releases/aihub-20261208` |
 
 通过已连接的生产终端执行下列已验证观察命令：
 
@@ -62,6 +64,8 @@ sudo -n python3 /data/zhiyongli/releases/zhiyongli-worktime-20261201/observe.py
 - 只有Worker变更时只更新唯一Worker。主应用确需更新时，保留完整Compose配置、当前Worker、数据服务与评审状态，发布后同时验证二进制、版本接口和实际页面显示，不能只检查容器healthy。
 
 ## 当前评审配置与调度
+
+2026-12-08 15:25已仅更新主应用至上游0.2.28，来源提交`f4dddd584`；实际二进制、公开接口与Chrome页面版本一致。唯一Worker、PostgreSQL、Redis未重建，3574个评审状态/配置文件及5张智用力表内容摘要保持；模型、评分、预算、检查点和执行窗口不变。本地优化分支及105个原修改文件保持，候选流程未带入生产。主应用与Worker当前env分别登记于上表，不要混用。详见[0.2.28升级与生产验收](docs/SUB2API_UPGRADE_20261208.md)。下述12/5及更早发布为历史记录。
 
 2026-12-05 20:47仅更新唯一Worker，源码提交`b9ec0a394`，修复复合事实的触发引用混入工具回执及发布上下文含NUL字符导致的报告接入失败。20:48原作业2222、2235分别取得Run1706、1707并发布，新增模型请求0，原评分、证据和请求用量保留。20:49数据库实查本周107/107作业完成、107份正式报告published，其中59份有总分、48份观察说明，失败/运行/排队均0；20:50核验Worker健康、调度ready、无暂停及顶层错误。主应用、PostgreSQL及Redis容器保持；当前镜像/env以上表为准。正式报告按人完成即发布，不统一等待周一；本周交付截止仍为12/7 08:00。详见[周评发布修复与验收](docs/ZHIYONGLI_PUBLICATION_FIX_20261205.md)。下述12/3及更早操作为历史记录。
 
