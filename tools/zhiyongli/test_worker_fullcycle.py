@@ -32,7 +32,7 @@ class WorkerFullCycleTests(unittest.TestCase):
         self.db.execute('CREATE TABLE audit_whitelist_users(user_id bigint)')
         self.db.execute('''CREATE TABLE llm_audit_logs(id bigint,updated_at timestamptz,user_id bigint,api_key_id bigint,session_id text,
             request_id text,request_count bigint,platform text,endpoint text,method text,model text,status_code int,
-            request_body text,response_body text,request_truncated boolean,response_truncated boolean,created_at timestamptz)''')
+            request_body text,response_body text,request_truncated boolean,response_truncated boolean,created_at timestamptz,user_agent text)''')
         root=Path(__file__).resolve().parents[2]
         for migration in ('241_zhiyongli_reports.sql','245_zhiyongli_jobs.sql','246_zhiyongli_workday_scope.sql',
                           '248_zhiyongli_daily_reports.sql','249_zhiyongli_day_rechecks.sql'):
@@ -44,7 +44,7 @@ class WorkerFullCycleTests(unittest.TestCase):
         from runtime import RUBRIC
         self.text='\n'.join('合成合同夹具'+item for item in RUBRIC['items'])
         self.db.execute('''INSERT INTO llm_audit_logs VALUES(101,'2026-09-08T10:00:00+08:00',2,777,'synthetic-session',
-            'synthetic-request',1,'synthetic','/v1/responses','POST','synthetic-model',200,%s,'',false,false,'2026-09-08T10:00:00+08:00')''',(self.text,))
+            'synthetic-request',1,'synthetic','/v1/responses','POST','synthetic-model',200,%s,'',false,false,'2026-09-08T10:00:00+08:00',NULL)''',(self.text,))
         self.source=psycopg.connect(self.dsn,options='-c search_path='+self.schema)
         self.addCleanup(self.source.close)
         tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup);self.state=Path(tmp.name)

@@ -83,9 +83,10 @@ class DailyReasoningTests(unittest.TestCase):
         data=dict(tasks=[],previous=facts,coverage_error=original_error)
         schema=dict(type='object',properties=dict(ok=dict(type='boolean')),required=['ok'],additionalProperties=False)
         client=SimpleNamespace(config=SimpleNamespace(model='test',responses_url='https://example.test/v1/responses'))
+        client.request_payload=lambda payload:CompanyClient.request_payload(client,payload)
         client._call=lambda payload,target:CompanyClient._call(client,payload,target)
         saved=dict(status='received',request_sha256=digest(dict(endpoint=client.config.responses_url,
-            payload=request_payload(client,data,schema,'覆盖修复'))),
+            payload=client.request_payload(request_payload(client,data,schema,'覆盖修复')))),
             response=dict(status='completed',output=[dict(content=[dict(type='output_text',text='{"ok":true}')])]))
         with tempfile.TemporaryDirectory() as path:
             root=Path(path); target=root/'facts-coverage-repair.receipt.json'; atomic(target,saved)
@@ -774,7 +775,9 @@ class DailyReasoningTests(unittest.TestCase):
                 corrected=dict(needs_records=[],items=dict(P2=dict(cell,band=band,
                     refs=[] if band is None else ['b1'],next_band='' if band is None else cell['next_band'])))
                 client=SimpleNamespace(config=SimpleNamespace(model='test',responses_url='https://example.test/v1/responses'))
+                client.request_payload=lambda payload:CompanyClient.request_payload(client,payload)
                 def model(payload,target):
+                    payload=client.request_payload(payload)
                     if target.exists():return CompanyClient._call(client,payload,target)
                     sent.append(target.name);payloads.append(payload)
                     value=original if target.name=='judge-P-0.receipt.json' else corrected

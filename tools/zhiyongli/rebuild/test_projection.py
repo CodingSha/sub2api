@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import sqlite3
+import shutil
 import tempfile
 import unittest
 
@@ -39,6 +40,24 @@ class ProjectionTests(unittest.TestCase):
 
     def make(self):return project(self.base,self.source,self.delta,self.root/'projection.json')
 
+    def test_verified_sealed_copy_opens_without_creating_wal_or_shm(self):
+        self.make();folder=self.root/'sealed';folder.mkdir();copied=folder/'timeline.sqlite'
+        shutil.copyfile(self.delta,copied)
+        before=hashlib.sha256(copied.read_bytes()).hexdigest()
+        copied.chmod(0o400);folder.chmod(0o500)
+        try:
+            db=open_timeline(copied,sealed_copy=True)
+            try:self.assertGreater(db.execute('SELECT count(*) FROM events').fetchone()[0],0)
+            finally:db.close()
+            self.assertEqual(hashlib.sha256(copied.read_bytes()).hexdigest(),before)
+            self.assertEqual([path.name for path in folder.iterdir()],['timeline.sqlite'])
+        finally:folder.chmod(0o700)
+
+    def test_sealed_copy_never_ignores_an_uncheckpointed_wal(self):
+        self.make();Path(str(self.delta)+'-wal').write_bytes(b'uncheckpointed fixture')
+        with self.assertRaisesRegex(ValueError,'未封口WAL'):
+            open_timeline(self.delta,sealed_copy=True)
+
     def test_projection_keeps_old_records_and_reconstructs_fragment_proof(self):
         result=self.make()
         self.assertEqual(result['total_changed_requests'],2)
@@ -51,6 +70,8 @@ class ProjectionTests(unittest.TestCase):
             self.assertEqual(old.read('r1')['spans'][0]['text'],self.raw)
             self.assertIs(old._header(old._row('r1'))['truncated'],True)
             self.assertEqual(new.manifest['timeline_version'],VERSION)
+            self.assertEqual(new._validated_source_chars(),
+                {event:new._row(event)['chars'] for event in new.allowed})
             kinds=[new._header(new._row(key)) for key in new.aliases]
             self.assertEqual(sum(row['requires_input_attribution'] for row in kinds),2)
             self.assertTrue(any(row['kind']=='draft' for row in kinds))

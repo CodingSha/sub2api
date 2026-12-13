@@ -249,8 +249,14 @@ func planRuleForPeriod(start string) (string, error) {
 	if err != nil || day.Weekday() != 1 {
 		return "", invalid("方案须配置周一起始的生效周")
 	}
-	if _, _, err = registeredReviewPlan(rule); err != nil {
-		return "", err
+	if reviewedRuleID.MatchString(rule) {
+		if _, err = registeredReviewedRule(rule); err != nil {
+			return "", err
+		}
+	} else {
+		if _, _, err = registeredReviewPlan(rule); err != nil {
+			return "", err
+		}
 	}
 	if start < effective {
 		return QualityProcessRule, nil
@@ -259,5 +265,5 @@ func planRuleForPeriod(start string) (string, error) {
 }
 
 func formalProcessVersion(version string) bool {
-	return version == FormalProcessReportVersion || version == PlanProcessReportVersion
+	return version == FormalProcessReportVersion || version == PlanProcessReportVersion || version == ReviewedProcessReportVersion
 }

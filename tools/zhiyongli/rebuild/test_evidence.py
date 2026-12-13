@@ -49,6 +49,137 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual([r['protocol_role'] for r in rows], ['user','assistant'])
         self.assertTrue(all(r['occurred_at'] is None for r in rows))
 
+    def record_search_fixture(self, text):
+        original = self.root/'search-original'; original.mkdir()
+        fields = (self.root/'original/fixture.tsv').read_text().strip().split('\t')
+        fields[17] = base64.b64encode(text.encode()).decode()
+        (original/'fixture.tsv').write_text('\t'.join(fields)+'\n')
+        source, timeline, output = [self.root/name for name in ('search-source.sqlite', 'search-timeline.sqlite', 'search-result.json')]
+        build_index(original, source, output); build(source, timeline, output)
+        freeze(timeline, self.root/'search-scope', 'fixture', 'session')
+        self.addCleanup(lambda: search.close())
+        search = Evidence(self.root/'search-scope')
+        return search
+
+    def test_record_search_reaches_later_long_line_match_and_keeps_line_context(self):
+        from .candidate_record_search import search
+        text = '查询标题：接口数量'+('空白'*600)+'\n型号甲 '+('长行内容'*400)+'接口数量：两个。'
+        evidence = self.record_search_fixture(text)
+        result = search(evidence, dict(event_id='r2', terms=['接口数量'], cursor=0))
+        hits = [row['search_hit'] for row in result['records'] if 'search_hit' in row]
+        self.assertEqual([hit['start'] for hit in hits], [text.index('接口数量'), text.rindex('接口数量')])
+        self.assertTrue(any(row.get('search_line_context') and row['spans'][0]['text'].startswith('型号甲') for row in result['records']))
+        for row in result['records']:
+            self.assertEqual(''.join(span['text'] for span in row['spans']), text[row['start']:row['end']])
+            self.assertEqual(row['protocol_role'], 'assistant')
+        self.assertIsNone(result['next_cursor'])
+
+    def test_record_search_pagination_covers_all_occurrences_with_increasing_cursor(self):
+        from .candidate_record_search import search
+        from .candidate_wire import encode
+        text = ('甲乙'+('填充'*700))*12
+        evidence = self.record_search_fixture(text)
+        cursor = 0; windows = []
+        while True:
+            result = search(evidence, dict(event_id='r2', terms=['甲乙'], cursor=cursor))
+            self.assertLessEqual(len(json.dumps(encode(result), ensure_ascii=False).encode()), 22000)
+            windows.extend((row['start'], row['end']) for row in result['records'])
+            if result['next_cursor'] is None:break
+            self.assertGreater(result['next_cursor'], cursor)
+            cursor = result['next_cursor']
+        for offset in range(0, len(text), 1402):
+            self.assertTrue(any(start <= offset and offset+2 <= end for start, end in windows))
+
+    def test_record_search_keeps_overlapping_literal_case_insensitive_unicode_matches(self):
+        from .candidate_record_search import search
+        text = '😀A+B '+('空'*995)+'AbAbA尾部'
+        evidence = self.record_search_fixture(text)
+        result = search(evidence, dict(event_id='r2', terms=['a+b', 'aba'], cursor=0))
+        self.assertTrue(all(row['offset_unit']==result['offset_unit'] for row in result['records']))
+        windows = [(row['start'], row['end']) for row in result['records']]
+        for offset, length in [(1,3), (1000,3), (1002,3)]:
+            self.assertTrue(any(start <= offset and offset+length <= end for start, end in windows))
+        self.assertIsNone(result['next_cursor'])
+        self.assertIsNone(search(evidence, dict(event_id='r2', terms=['不存在'], cursor=len(text)))['next_cursor'])
+        with self.assertRaisesRegex(ValueError, '越界'):
+            search(evidence, dict(event_id='r2', terms=['甲乙'], cursor=len(text)+1))
+        with self.assertRaises(ValueError):
+            search(evidence, dict(event_id='其他范围', terms=['甲乙'], cursor=0))
+
+    def test_record_search_receipt_does_not_claim_model_exposure(self):
+        from .candidate_record_search import dispatch
+        from .inventory import save
+        from .timeline import digest
+        evidence = self.record_search_fixture('定位词之后是真实内容')
+        save(evidence.directory/'execution-policy.json', dict(require_model_exposure=True))
+        value = dispatch(evidence.directory, evidence, dict(event_id='r2', terms=['定位词'], cursor=0))
+        from .candidate_wire import decode
+        ref = dict(event_id='r2', span_id=decode(value)['records'][0]['spans'][0]['span_id'])
+        with self.assertRaises(ValueError):evidence.cite(ref)
+        save(evidence.directory/'exposures/test.json', dict(case_id=evidence.manifest['case_id'], result_sha256=[digest(value)]))
+        self.assertEqual(evidence.cite(ref)['quote'], '定位词之后是真实内容')
+
+    def test_coverage_includes_real_candidate_supplement_delivery(self):
+        from .candidate_protocol import record_read
+        piece=self.evidence.read('r1',0,100)
+        record_read(self.root/'scope',self.evidence,'candidate_review_evidence',dict(target_id='fixture'),dict(records=[piece]))
+        row=next(row for row in self.evidence.coverage()['records'] if row['event_id']=='r1')
+        self.assertEqual(row['exposed_chars'],piece['end']-piece['start'])
+        self.assertTrue(row['full_text_exposed'])
+
+    def test_ambiguous_quote_lists_only_currently_delivered_spans_and_never_selects_one(self):
+        from .candidate_protocol import record_read
+        from .inventory import save
+        from .timeline import digest
+        evidence=self.record_search_fixture('重复甲\n重复乙')
+        result=record_read(evidence.directory,evidence,'task_context',{},dict(records=[evidence.read('r2')]))
+        save(evidence.directory/'execution-policy.json',dict(require_model_exposure=True))
+        reference=dict(event_id='r2',quote='重复')
+        with self.assertRaises(ValueError) as caught:evidence.cite(reference)
+        details=json.loads(str(caught.exception).split('；定位候选=',1)[1])
+        self.assertEqual(details['matching_exposed_span_refs'],[])
+        save(evidence.directory/'exposures/test.json',dict(case_id=evidence.manifest['case_id'],result_sha256=[digest(result)]))
+        with self.assertRaises(ValueError) as caught:evidence.cite(reference)
+        details=json.loads(str(caught.exception).split('；定位候选=',1)[1])
+        self.assertEqual(details['matching_exposed_span_count'],2)
+        for ref in details['matching_exposed_span_refs']:
+            self.assertIn('重复',evidence.cite(ref)['quote'])
+        self.assertEqual(reference,dict(event_id='r2',quote='重复'))
+
+    def test_exposed_record_set_matches_coverage_and_requires_actual_delivery(self):
+        from .inventory import save
+        from .timeline import digest
+        from .candidate_protocol import record_read
+        directory=self.root/'scope'
+        piece=self.evidence.read('r1',0,4)
+        value=record_read(directory,self.evidence,'candidate_review_evidence',{},dict(records=[piece]))
+        save(directory/'execution-policy.json',dict(require_model_exposure=True))
+        self.assertEqual(self.evidence.exposed_record_ids(),set())
+        exposure=directory/'exposures/test.json'
+        save(exposure,dict(case_id=self.evidence.manifest['case_id'],result_sha256=[digest(value)]))
+        expected={row['event_id'] for row in self.evidence.coverage()['records'] if row['exposed_chars']>0}
+        self.assertEqual(self.evidence.exposed_record_ids(),expected)
+        self.assertEqual(expected,{'r1'})
+        exposure.unlink()
+        self.assertEqual(self.evidence.exposed_record_ids(),set())
+
+    def test_exposed_record_set_still_rejects_revision_of_an_unread_record(self):
+        self.evidence.dispatch('read',dict(event_id='r1',start=0,max_chars=4),'read.json')
+        self.assertEqual(self.evidence.exposed_record_ids(),{'r1'})
+        with sqlite3.connect(self.root/'timeline.sqlite') as db:
+            db.execute('UPDATE events SET active=0 WHERE id=?',(self.evidence.aliases['r2'],))
+        with self.assertRaisesRegex(ValueError,'冻结范围已发生修订'):self.evidence.exposed_record_ids()
+        with self.assertRaisesRegex(ValueError,'冻结范围已发生修订'):self.evidence.coverage()
+
+    def test_batched_source_check_preserves_every_original_body_length_and_missing_body_rejection(self):
+        expected={event:self.evidence._row(event)['chars'] for event in self.evidence.allowed}
+        self.assertEqual(self.evidence._validated_source_chars(),expected)
+        body=self.evidence._row('r2')['body_sha256']
+        with sqlite3.connect(self.root/'timeline.sqlite') as db:
+            db.execute('DELETE FROM bodies WHERE sha256=?',(body,))
+        with self.assertRaisesRegex(ValueError,'冻结范围已发生修订'):self.evidence.exposed_record_ids()
+        with self.assertRaisesRegex(ValueError,'冻结范围已发生修订'):self.evidence.coverage()
+
     def test_input_context_includes_later_delivery_beyond_opening_reply(self):
         original=self.root/'original';path=original/'fixture.tsv'
         fields=path.read_text().strip().split('\t');fields[0]='2'
@@ -248,6 +379,59 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'实际交付'):self.evidence.cite(self.ref())
         save(directory/'exposures/1.json',dict(case_id=self.evidence.manifest['case_id'],result_sha256=[digest(result)]))
         self.assertEqual(self.evidence.cite(self.ref())['quote'],'只检查')
+
+    def test_validation_scans_receipts_at_boundaries_not_per_reference(self):
+        from unittest.mock import patch
+        self.evidence.dispatch('window',{},'window.json')
+        value=self.value()
+        value['tasks'][0]['process']*=10
+        for index,fact in enumerate(value['tasks'][0]['process']):
+            value['tasks'][0]['process'][index]=dict(fact,id='p'+str(index))
+        with patch.object(self.evidence,'_receipt_state',wraps=self.evidence._receipt_state) as scan:
+            validate(value,self.evidence)
+            self.assertEqual(scan.call_count,2)
+
+    def test_validation_rejects_receipt_changes_before_returning(self):
+        from unittest.mock import patch
+        from .inventory import save
+        from .timeline import digest
+        directory=self.root/'scope'
+        result=self.evidence.dispatch('window',{},'window.json')
+        reading=json.loads((directory/'reads/window.json').read_text())
+        save(directory/'execution-policy.json',dict(require_model_exposure=True))
+        exposure=directory/'exposures/1.json'
+        proof=dict(case_id=self.evidence.manifest['case_id'],result_sha256=[digest(result)])
+        mutations={
+            'delete_exposure':lambda:exposure.unlink(),
+            'change_case':lambda:save(exposure,dict(proof,case_id='other-case')),
+            'change_read':lambda:save(directory/'reads/window.json',dict(result_sha256='invalid')),
+            'change_policy':lambda:save(directory/'execution-policy.json',dict(require_model_exposure=False)),
+        }
+        for name,mutate in mutations.items():
+            with self.subTest(name=name):
+                save(directory/'reads/window.json',reading)
+                save(exposure,proof)
+                save(directory/'execution-policy.json',dict(require_model_exposure=True))
+                cite=self.evidence.cite;changed=False
+                def changing(ref):
+                    nonlocal changed
+                    value=cite(ref)
+                    if not changed:mutate();changed=True
+                    return value
+                with patch.object(self.evidence,'cite',changing):
+                    with self.assertRaisesRegex(ValueError,'校验期间'):
+                        validate(self.value(),self.evidence)
+
+    def test_snapshot_does_not_allow_later_citations_after_exposure_deleted(self):
+        from .inventory import save
+        from .timeline import digest
+        directory=self.root/'scope';result=self.evidence.dispatch('window',{},'window.json')
+        save(directory/'execution-policy.json',dict(require_model_exposure=True))
+        exposure=directory/'exposures/1.json'
+        save(exposure,dict(case_id=self.evidence.manifest['case_id'],result_sha256=[digest(result)]))
+        validate(self.value(),self.evidence)
+        exposure.unlink()
+        with self.assertRaisesRegex(ValueError,'实际交付'):self.evidence.cite(self.ref())
 
     def test_search_exposes_literal_source_not_a_generated_summary(self):
         result=self.evidence.dispatch('search',dict(terms=['不修改'],limit=1),'search.json')

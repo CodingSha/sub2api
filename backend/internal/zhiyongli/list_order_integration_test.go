@@ -42,7 +42,7 @@ func TestReportOrderingAcrossPagesKeepsMissingScoresLast(t *testing.T) {
 			seen[rows[0].ID] = true
 		}
 	}
-	for _, f := range []Filter{{Sort: "score_desc", PeriodType: "day"}, {Sort: "r.id; DROP TABLE users"}} {
+	for _, f := range []Filter{{Sort: "score_desc", PeriodType: "day"}, {Sort: "score_asc", PeriodType: "day"}, {Sort: "r.id; DROP TABLE users"}} {
 		if _, _, err := s.List(ctx, f); err == nil {
 			t.Fatal("拒绝按隐藏日总分排序及任意SQL", f)
 		}

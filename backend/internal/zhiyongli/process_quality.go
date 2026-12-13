@@ -159,53 +159,55 @@ func qualityNumber(raw json.RawMessage, n *big.Rat) bool {
 	return ok && actual.Cmp(expected) == 0
 }
 
+type qualityProcessBody struct {
+	Status string `json:"status"`
+	SHA    string `json:"sha256"`
+	Model  struct {
+		Effort string `json:"reasoning_effort"`
+	} `json:"model_settings"`
+	Coverage struct {
+		Complete bool `json:"source_complete"`
+		Frozen   *int `json:"frozen_records"`
+	} `json:"coverage"`
+	Source struct {
+		UserID         string `json:"user_id"`
+		Case           string `json:"case_id"`
+		Candidate      string `json:"candidate_sha256"`
+		Implementation string `json:"implementation_manifest_sha256"`
+	} `json:"source"`
+	Execution struct {
+		Ledger   string                 `json:"ledger_sha256"`
+		Runtime  string                 `json:"runtime"`
+		Version  string                 `json:"runtime_version"`
+		Requests int                    `json:"requests"`
+		Repair   *qualityContractRepair `json:"contract_repair"`
+	} `json:"execution_proof"`
+	Closure *qualityClosureReuse `json:"closure_reuse"`
+	Items   []qualityItem        `json:"items"`
+	Tasks   []struct {
+		ID      string        `json:"id"`
+		Title   string        `json:"title"`
+		Process []qualityFact `json:"process"`
+	} `json:"tasks"`
+	Citations   map[string]qualityCitation `json:"citations"`
+	Calculation struct {
+		Version    string  `json:"version"`
+		Status     string  `json:"status"`
+		Exact      *string `json:"exact"`
+		Score      *string `json:"score"`
+		Rating     *string `json:"rating"`
+		Dimensions []struct {
+			Code  string  `json:"code"`
+			Exact *string `json:"exact"`
+			Score *string `json:"score"`
+			Count int     `json:"scored_items"`
+			Gap   bool    `json:"necessary_gap"`
+		} `json:"dimensions"`
+	} `json:"calculation"`
+}
+
 func (r *Result) validateQualityProcess(report map[string]json.RawMessage) error {
-	var body struct {
-		Status string `json:"status"`
-		SHA    string `json:"sha256"`
-		Model  struct {
-			Effort string `json:"reasoning_effort"`
-		} `json:"model_settings"`
-		Coverage struct {
-			Complete bool `json:"source_complete"`
-			Frozen   *int `json:"frozen_records"`
-		} `json:"coverage"`
-		Source struct {
-			UserID         string `json:"user_id"`
-			Case           string `json:"case_id"`
-			Candidate      string `json:"candidate_sha256"`
-			Implementation string `json:"implementation_manifest_sha256"`
-		} `json:"source"`
-		Execution struct {
-			Ledger   string                 `json:"ledger_sha256"`
-			Runtime  string                 `json:"runtime"`
-			Version  string                 `json:"runtime_version"`
-			Requests int                    `json:"requests"`
-			Repair   *qualityContractRepair `json:"contract_repair"`
-		} `json:"execution_proof"`
-		Closure *qualityClosureReuse `json:"closure_reuse"`
-		Items   []qualityItem        `json:"items"`
-		Tasks   []struct {
-			ID      string        `json:"id"`
-			Title   string        `json:"title"`
-			Process []qualityFact `json:"process"`
-		} `json:"tasks"`
-		Citations   map[string]qualityCitation `json:"citations"`
-		Calculation struct {
-			Version    string  `json:"version"`
-			Status     string  `json:"status"`
-			Exact      *string `json:"exact"`
-			Score      *string `json:"score"`
-			Rating     *string `json:"rating"`
-			Dimensions []struct {
-				Code  string  `json:"code"`
-				Exact *string `json:"exact"`
-				Score *string `json:"score"`
-				Count int     `json:"scored_items"`
-				Gap   bool    `json:"necessary_gap"`
-			} `json:"dimensions"`
-		} `json:"calculation"`
-	}
+	var body qualityProcessBody
 	if json.Unmarshal(r.ProcessReport, &body) != nil {
 		return invalid("质量报告字段类型无效")
 	}
@@ -267,6 +269,11 @@ func (r *Result) validateQualityProcess(report map[string]json.RawMessage) error
 	if hex.EncodeToString(sha[:]) != body.SHA {
 		return invalid("质量报告正文摘要不符")
 	}
+	return r.validateQualityCalculation(body)
+}
+
+// 只复算证据与数值，不替代正式执行、规则登记及发布准入。
+func (r *Result) validateQualityCalculation(body qualityProcessBody) error {
 	if len(body.Items) != 8 || len(r.Items) != 8 {
 		return invalid("质量报告必须有八个子项")
 	}

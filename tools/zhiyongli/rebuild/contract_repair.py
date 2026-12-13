@@ -9,6 +9,9 @@ EXTRA = 12
 
 
 def validate(proof):
+    if isinstance(proof,dict) and proof.get('kind')=='candidate_resolution_exposure_contract_repair':
+        from .candidate_resolution_repair import validate as validate_resolution
+        return validate_resolution(proof)
     if not isinstance(proof,dict) or proof.get('kind')!=KIND or proof.get('previous_limit')!=100 or proof.get('used')!=100 or proof.get('additional_requests')!=EXTRA:
         raise ValueError('仅允许已登记引用合同缺陷的一次12次恢复额度')
     parent=Path(proof['parent_directory']);state=json.loads((parent/'run-state.json').read_text())

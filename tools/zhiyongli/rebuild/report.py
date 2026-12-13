@@ -74,10 +74,13 @@ def assemble(directory,candidate,value,review_directory=None):
             return key
         return {key:convert(child) for key,child in item.items()}
     try:
-        names={row['item_code']:row for row in value['rubric']['items']}
-        items=[dict(convert(row),name=names[row['item_code']]['name'],criterion=names[row['item_code']]['criterion'])
-               for row in candidate['items']]
-        tasks=convert(value['tasks'])
+        # 装配只读取既有原文证明；一次校验共用快照，返回前仍拒绝期间变更。
+        with evidence.citation_validation():
+            names={row['item_code']:row for row in value['rubric']['items']}
+            items=[dict(convert(row),name=names[row['item_code']]['name'],criterion=names[row['item_code']]['criterion'])
+                   for row in candidate['items']]
+            tasks=convert(value['tasks'])
+            claim_support=convert(candidate['claim_support']) if 'claim_support' in candidate else None
         result=dict(version=VERSION,status='research_candidate',model='deepseek-v4.1-flash-local',
             period=candidate['period'],summary=candidate['summary'],calculation=candidate['calculation'],
             rule=value['rubric'],items=items,tasks=tasks,citations=citations,coverage=value['coverage'],
@@ -86,6 +89,7 @@ def assemble(directory,candidate,value,review_directory=None):
             source=dict(user_id=evidence.manifest['user_id'],case_id=candidate['case_id'],candidate_sha256=digest(candidate),
                         implementation_manifest_sha256=digest(json.loads((directory/'implementation-manifest.json').read_text()))),
             dimension_names=DIMENSIONS)
+        if claim_support is not None:result['claim_support']=claim_support
         if 'fact_constraints' in value:
             result.update(fact_constraints=value['fact_constraints'],fact_reviews=value['fact_reviews'])
         if value.get('quality_issues'):

@@ -6,7 +6,24 @@ const os=require('node:os');
 const path=require('node:path');
 const {createHash}=require('node:crypto');
 const {pathToFileURL}=require('node:url');
-const {resolveBudget,guardOutputBudget,outputTokens}=require('./probe_budget.cjs');
+const {resolveBudget,guardOutputBudget,guardElapsedBudget,outputTokens,effectiveToolErrors}=require('./probe_budget.cjs');
+
+test('候选时限只在下一发送前停止，原生产默认保持',t=>{
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'zhiyongli-time-budget-'));
+ t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
+ const state={started_at:1000,execution_timeout_ms:1000,requests:3,resume_requests:52};
+ guardElapsedBudget({},state,directory,3000);
+ assert(!fs.existsSync(path.join(directory,'time-boundary.json')));
+ const contract={deadlinePolicy:'checkpoint_before_request'};
+ guardElapsedBudget(contract,state,directory,1999);
+ assert.throws(()=>guardElapsedBudget(contract,{...state,pending_request:3},directory,2000),/在途/);
+ assert(!fs.existsSync(path.join(directory,'time-boundary.json')));
+ assert.throws(()=>guardElapsedBudget(contract,state,directory,2001),{name:'ElapsedBudgetError'});
+ const proof=JSON.parse(fs.readFileSync(path.join(directory,'time-boundary.json')));
+ assert.equal(proof.request_sent,false);assert.equal(proof.cumulative_requests,55);assert.equal(proof.requests,3);
+ assert.equal(state.requests,3);
+ assert.throws(()=>resolveBudget({deadlinePolicy:'unknown'},directory),/未登记/);
+});
 
 function fixture(t,state){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'zhiyongli-budget-'));
@@ -120,6 +137,40 @@ test('续跑前一并核验已有读取证明',t=>{
  fs.writeFileSync(path.join(child,'resume-parent.json'),JSON.stringify(note));
  fs.writeFileSync(path.join(parent,'read.json'),'changed');
  assert.throws(()=>resolveBudget({maxRequests:40},child),/读取证明已变化/);
+});
+
+test('同一候选阶段换上下文保留工具错误次数，到10次不得续接',t=>{
+ const contract={maxRequests:100,maxToolErrors:10,carryToolErrors:true,phase:'candidate_assessment'};
+ const {child}=fixture(t,{requests:8,request_limit:100,phase:'candidate_assessment',tool_errors:9});
+ const result=resolveBudget(contract,child);
+ assert.equal(result.tool_errors,9);assert.equal(result.inherited_tool_errors,9);assert.equal(result.new_tool_errors,0);
+ assert.equal(result.resume_requests,8);
+ assert.equal(resolveBudget({...contract,phase:'candidate_independent_review'},child).tool_errors,undefined);
+ const stopped=fixture(t,{requests:8,request_limit:100,phase:'candidate_assessment',tool_errors:10});
+ assert.throws(()=>resolveBudget(contract,stopped.child),/已达止损/);
+});
+
+test('程序容量修复保留41次和10条原错误，仅按验证归因抵扣止损',t=>{
+ const proof={version:'zhiyongli-attribution-capacity-recovery-20261210.1',corrected_program_tool_errors:6,proof_sha256:'a'.repeat(64)};
+ const contract={maxRequests:100,maxToolErrors:10,carryToolErrors:true,phase:'candidate_assessment',toolErrorAllowanceFor:()=>proof};
+ const {child}=fixture(t,{requests:13,resume_requests:28,cumulative_requests:41,request_limit:100,phase:'candidate_assessment',tool_errors:10});
+ const result=resolveBudget(contract,child);
+ assert.equal(result.resume_requests,41);assert.equal(result.request_limit,100);
+ assert.equal(result.tool_errors,10);assert.equal(result.inherited_tool_errors,10);assert.equal(result.new_tool_errors,0);
+ assert.equal(result.corrected_program_tool_errors,6);assert.equal(effectiveToolErrors(result),4);
+ assert.equal(effectiveToolErrors({...result,tool_errors:16}),10);
+ assert.throws(()=>resolveBudget({...contract,toolErrorAllowanceFor:undefined},child),/已达止损/);
+ assert.equal(resolveBudget({...contract,maxRequests:101},child).request_limit,100);
+ for(const invalid of [{...proof,corrected_program_tool_errors:11},{...proof,proof_sha256:'invalid'},{...proof,corrected_program_tool_errors:0}]){
+  assert.throws(()=>resolveBudget({...contract,toolErrorAllowanceFor:()=>invalid},child),/修复证明无效/);
+ }
+ for(const credit of [undefined,5,7]){
+  const inherited=fixture(t,{requests:1,resume_requests:41,cumulative_requests:42,request_limit:100,phase:'candidate_assessment',tool_errors:10,corrected_program_tool_errors:6});
+  assert.throws(()=>resolveBudget({...contract,toolErrorAllowanceFor:()=>credit===undefined?undefined:{...proof,corrected_program_tool_errors:credit}},inherited.child),/丢弃或重复增加/);
+ }
+ const stopped=fixture(t,{requests:6,resume_requests:41,cumulative_requests:47,request_limit:100,phase:'candidate_assessment',tool_errors:16,corrected_program_tool_errors:6});
+ assert.throws(()=>resolveBudget(contract,stopped.child),/已达止损/);
+ assert.throws(()=>effectiveToolErrors({tool_errors:4,corrected_program_tool_errors:6}),/归因无效/);
 });
 
 test('显式研究增额保留累计数并拒绝自动增额、未知请求和不绑定旧预算',t=>{

@@ -33,6 +33,55 @@ def terminal(runtime,receipt):
 def read(path):return json.loads(path.read_text()) if path.exists() else None
 
 
+def stage_boundary(directory,state):
+    """明确的业务阶段变更与已知未发送边界，不冒充上下文额度耗尽。"""
+    from .candidate_stages import current
+    from .inventory import file_fingerprint
+    proof=read(directory/'stage-boundary.json') or {}
+    files=proof.get('files',{})
+    review=state.get('phase')=='candidate_independent_review'
+    if review:
+        from .candidate_review import submission_focus
+        after=submission_focus(directory)['stage']
+    else:after=current(directory)
+    required=({'candidate-review-input.json','candidate-review-staged.json'} if review
+              else {'candidate-selection.json','task-agent-staged.json'})
+    if (state.get('state')!='stage_checkpoint' or state.get('stop_cause')!='stage_checkpoint'
+            or state.get('phase') not in {'candidate_assessment','candidate_independent_review'} or state.get('pending_request')
+            or proof.get('version')!=('zhiyongli-review-checkpoint-20261209.1' if review else 'zhiyongli-stage-checkpoint-20261208.1') or proof.get('request_sent') is not False
+            or proof.get('before')!=state.get('business_stage') or proof.get('before')==proof.get('after')
+            or proof.get('after')!=after or type(proof.get('requests')) is not int or proof['requests']<1
+            or proof['requests']!=state.get('requests') or proof.get('cumulative_requests')!=state['requests']+state.get('resume_requests',0)
+            or not isinstance(files,dict) or not required<=set(files)
+            or set(files)-required-{'candidate-task-claims.json'}
+            or any(file_fingerprint(directory/name)['sha256']!=sha for name,sha in files.items())):
+        raise ValueError('业务阶段检查点缺少真实阶段变更、冻结事实或未发送证明')
+    ledger=audit(directory,persist=False)
+    if ledger['unknown_requests'] or ledger['known_failures'] or ledger['issues']:
+        raise ValueError('业务阶段边界仍有未核清请求，禁止恢复')
+    return proof
+
+
+def time_boundary(directory,state):
+    """只认可上一请求完整结束后、下一发送前形成的候选时限检查点。"""
+    proof=read(directory/'time-boundary.json')
+    if (state.get('state')!='time_budget_exhausted' or state.get('stop_cause')!='time_budget_exhausted'
+            or state.get('execution_deadline_policy')!='checkpoint_before_request' or state.get('pending_request')
+            or state.get('business_submitted') or (directory/'submitted.json').exists()
+            or not isinstance(proof,dict) or set(proof)!={'version','policy','request_sent','limit_ms','elapsed_ms','requests','cumulative_requests'}
+            or proof.get('version')!='zhiyongli-request-boundary-20261207.1' or proof.get('policy')!='checkpoint_before_request'
+            or proof.get('request_sent') is not False or type(proof.get('limit_ms')) is not int
+            or not 1000<=proof['limit_ms']<=1800000 or proof['limit_ms']!=state.get('execution_timeout_ms')
+            or type(proof.get('elapsed_ms')) is not int or proof['elapsed_ms']<proof['limit_ms']
+            or type(proof.get('requests')) is not int or proof['requests']!=state.get('requests') or proof['requests']<1
+            or proof.get('cumulative_requests')!=state['requests']+state.get('resume_requests',0)):
+        raise ValueError('阶段时限检查点缺少未发送边界或原请求用量证明')
+    ledger=audit(directory,persist=False)
+    if ledger['unknown_requests'] or ledger['known_failures'] or ledger['issues']:
+        raise ValueError('阶段时限边界仍有未核清请求，禁止恢复')
+    return proof
+
+
 def audit(directory, *, persist=True):
     if (directory/'finish-replay.json').exists():
         from .finish_replay import verify

@@ -1,6 +1,6 @@
 """冻结有界阅读范围、交付原文并核对实际读过的引文；不替代语义评审。"""
 import argparse
-from contextlib import closing
+from contextlib import closing, contextmanager
 import hashlib
 import json
 from pathlib import Path
@@ -170,21 +170,49 @@ class Evidence:
         self.allowed = {r['event_id']:r for r in self.manifest['records']}
         self.aliases = {'r'+str(index+1):r['event_id'] for index,r in enumerate(self.manifest['records'])}
         self.reverse = {value:key for key,value in self.aliases.items()}
-        self.db = open_timeline(Path(self.manifest['timeline']))
+        copied = (self.manifest.get('source_relocation',{}).get('version')=='zhiyongli-readonly-relocation-20261206.1'
+                  and (self.directory/'candidate-policy.json').exists())
+        self.db = (open_timeline(Path(self.manifest['timeline']),sealed_copy=True) if copied
+                   else open_timeline(Path(self.manifest['timeline'])))
         if timeline_identity(self.db)['parser']!=self.manifest['timeline_version']:
             self.db.close();raise ValueError('冻结范围与时间线解析版本不符')
         self.db.row_factory = sqlite3.Row
 
     def close(self):self.db.close()
 
-    def _citation_records(self, alias):
-        """同一次校验复用已核阅读索引；回执或准入证明变动立即重新验签。"""
+    def _receipt_state(self):
         policy=self.directory/'execution-policy.json'
         paths=sorted((self.directory/'reads').glob('*.json'))
         exposures=sorted((self.directory/'exposures').glob('*.json'))
         tracked=paths+exposures+([policy] if policy.exists() else [])
-        signature=tuple((str(path),stat.st_size,stat.st_mtime_ns,stat.st_ctime_ns)
+        signature=(self.manifest['case_id'],tuple((str(path),stat.st_ino,stat.st_size,stat.st_mtime_ns,stat.st_ctime_ns)
                         for path in tracked for stat in [path.stat()])
+                   )
+        return signature,paths,exposures,policy
+
+    @contextmanager
+    def citation_validation(self):
+        """一次只读校验复用回执快照，返回前复查；期间变化则整次拒绝，不能落盘。"""
+        if getattr(self,'_validating_citations',False):
+            yield
+            return
+        self._citation_records(None)
+        signature=self._citation_signature
+        self._validating_citations=True
+        try:
+            yield
+        finally:
+            self._validating_citations=False
+            if self._receipt_state()[0]!=signature:
+                raise ValueError('校验期间读取或暴露回执发生变化，拒绝本次产物')
+
+    def _citation_records(self, alias, *, current_context=False, context_id=None):
+        """独立引用立即重查；只读校验内部的快照在返回边界再次核验。"""
+        if getattr(self,'_validating_citations',False):
+            context_id=digest(str(self.directory.resolve())) if current_context else context_id
+            index=self._context_citation_index.get(context_id,{}) if context_id is not None else self._citation_index
+            return index.get(alias,[])
+        signature,paths,exposures,policy=self._receipt_state()
         if getattr(self,'_citation_signature',None)!=signature:
             require=policy.exists() and json.loads(policy.read_text()).get('require_model_exposure')
             exposed=set()
@@ -193,22 +221,48 @@ class Evidence:
                     proof=json.loads(path.read_text())
                     if proof.get('case_id')==self.manifest['case_id']:
                         exposed.update(proof.get('result_sha256',[]))
-            records={}
+            records={};current_records={}
             for path in paths:
                 proof=json.loads(path.read_text())
                 if proof['input']['case_id']!=self.manifest['case_id'] or digest(proof['result'])!=proof['result_sha256']:
                     raise ValueError('读取回执签名不符')
-                if require and proof['result_sha256'] not in exposed:continue
-                pieces=[proof['result']] if proof['input']['operation']=='read' else proof['result'].get('records',[])
-                for piece in pieces:records.setdefault(piece['event_id'],[]).append(piece)
+                # 分歧处理的原文读取本身就是当前模型会话的工具回执。模型在同一
+                # 响应批次中先读原文、再保存条件时，Pi 暴露索引可能尚未落盘；
+                # 不能把已交付的裁定读取误判为“未暴露”。其他阶段仍必须走
+                # 原有显式暴露合同。
+                resolution_read = ((self.directory/'candidate-resolution-input.json').exists()
+                                   and (path.name.startswith('candidate-resolution_sources-')
+                                        or path.name.startswith('candidate-resolution_read-')))
+                if require and proof['result_sha256'] not in exposed and not resolution_read:continue
+                result=proof['result']
+                if 'span_columns' in result or 'navigation_encoding' in result:
+                    from .candidate_wire import decode
+                    result=decode(result)
+                pieces=[result] if proof['input']['operation']=='read' else result.get('records',[])
+                context=proof['input'].get('context_directory')
+                context_key=(result.get('delivery_context') if isinstance(context,str)
+                             and result.get('delivery_context')==digest(context) else None)
+                for piece in pieces:
+                    records.setdefault(piece['event_id'],[]).append(piece)
+                    if context_key is not None:
+                        current_records.setdefault(context_key,{}).setdefault(piece['event_id'],[]).append(piece)
             self._citation_index=records
+            self._context_citation_index=current_records
             self._citation_signature=signature
-        return self._citation_index.get(alias,[])
+        context_id=digest(str(self.directory.resolve())) if current_context else context_id
+        index=self._context_citation_index.get(context_id,{}) if context_id is not None else self._citation_index
+        return index.get(alias,[])
 
     def _exposed(self, result_sha):
         policy = self.directory/'execution-policy.json'
         if not policy.exists() or not json.loads(policy.read_text()).get('require_model_exposure'):
             return True
+        if (self.directory/'candidate-resolution-input.json').exists():
+            paths=list((self.directory/'reads').glob('candidate-resolution_sources-*.json'))
+            paths.extend((self.directory/'reads').glob('candidate-resolution_read-*.json'))
+            for path in paths:
+                if json.loads(path.read_text()).get('result_sha256') == result_sha:
+                    return True
         return any(json.loads(path.read_text()).get('case_id') == self.manifest['case_id']
                    and result_sha in json.loads(path.read_text()).get('result_sha256', [])
                    for path in (self.directory/'exposures').glob('*.json'))
@@ -511,25 +565,54 @@ class Evidence:
         save(destination, dict(input=stamp, result=result, result_sha256=digest(result)))
         return result
 
+    def _validated_source_chars(self):
+        """完整校验冻结事件，再核正文；避免事件/正文投影视图连接时展开多路查询。"""
+        events={}
+        for row in self.db.execute('''SELECT e.id,e.revision,e.body_sha256,e.active
+                FROM json_each(?) wanted CROSS JOIN events e ON e.id=wanted.value''',
+                (json.dumps(list(self.allowed)),)):
+            expected=self.allowed[row['id']]
+            if (row['id'] in events or not row['active']
+                    or any(row[key]!=expected[key] for key in ('revision','body_sha256'))):
+                raise ValueError('冻结范围已发生修订，不能混用旧判断')
+            events[row['id']]=row['body_sha256']
+        if set(events)!=set(self.allowed):raise ValueError('冻结范围已发生修订，不能混用旧判断')
+        needed=set(events.values());lengths={}
+        for row in self.db.execute('''SELECT b.sha256,b.chars FROM json_each(?) wanted
+                CROSS JOIN bodies b ON b.sha256=wanted.value''',(json.dumps(sorted(needed)),)):
+            if row['sha256'] in lengths:raise ValueError('冻结正文存在重复身份，不能混用旧判断')
+            lengths[row['sha256']]=row['chars']
+        if set(lengths)!=needed:raise ValueError('冻结范围已发生修订，不能混用旧判断')
+        return {event:lengths[body] for event,body in events.items()}
+
+    def exposed_record_ids(self):
+        """只列有正长度已交付窗口的原记录；与coverage的exposed_chars>0严格同义。"""
+        with self.citation_validation():
+            self._validated_source_chars()
+            result=set()
+            for alias,pieces in self._citation_index.items():
+                if alias not in self.aliases:continue
+                merged=[]
+                for start,end in sorted((piece['start'],piece['end']) for piece in pieces if 'spans' in piece):
+                    if merged and start<=merged[-1][1]:merged[-1][1]=max(merged[-1][1],end)
+                    else:merged.append([start,end])
+                if sum(end-start for start,end in merged)>0:result.add(alias)
+            return result
+
     def coverage(self):
-        ranges={key:[] for key in self.aliases}
-        for path in (self.directory/'reads').glob('*.json'):
-            proof=json.loads(path.read_text())
-            if digest(proof['result'])!=proof['result_sha256'] or not self._exposed(proof['result_sha256']):continue
-            operation=proof['input']['operation']
-            pieces=[proof['result']] if operation=='read' else proof['result'].get('records',[]) if operation in {'window','batch','edges','input_contexts','search','period_read','field_revision','task_context','task_memory'} else []
-            for piece in pieces:
-                if 'spans' in piece and piece['event_id'] in ranges:
-                    ranges[piece['event_id']].append((piece['start'],piece['end']))
         rows=[]
-        for key,intervals in ranges.items():
-            merged=[]
-            for start,end in sorted(intervals):
-                if merged and start<=merged[-1][1]:merged[-1][1]=max(merged[-1][1],end)
-                else:merged.append([start,end])
-            total=self._row(key)['chars'];exposed=sum(end-start for start,end in merged)
-            rows.append(dict(event_id=key,available_chars=total,exposed_chars=exposed,ranges=merged,
-                             full_text_exposed=bool(total) and exposed==total))
+        # 与引文校验共用真实暴露索引，包含候选补读；返回前仍核对快照未变。
+        with self.citation_validation():
+            lengths=self._validated_source_chars()
+            for key in self.aliases:
+                intervals=[(piece['start'],piece['end']) for piece in self._citation_records(key) if 'spans' in piece]
+                merged=[]
+                for start,end in sorted(intervals):
+                    if merged and start<=merged[-1][1]:merged[-1][1]=max(merged[-1][1],end)
+                    else:merged.append([start,end])
+                total=lengths[self.aliases[key]];exposed=sum(end-start for start,end in merged)
+                rows.append(dict(event_id=key,available_chars=total,exposed_chars=exposed,ranges=merged,
+                                 full_text_exposed=bool(total) and exposed==total))
         return dict(records=rows,limitation='这里只核对正文进入模型输入的范围，不证明理解、本人归属或评分覆盖。')
 
     def cite(self, ref):
@@ -577,7 +660,17 @@ class Evidence:
                 raise ValueError('引文区间非法')
         else:
             start=text.find(quote)
-            if start<0 or text.find(quote,start+1)>=0:raise ValueError('引文未在记录中唯一逐字出现，请使用read_record/read_window返回的{event_id,span_id}定位，不能自行猜测重复quote')
+            if start<0 or text.find(quote,start+1)>=0:
+                spans={}
+                for piece in self._citation_records(alias,current_context=True):
+                    for span in piece.get('spans',[]):
+                        if quote in span['text']:spans.setdefault(span['span_id'],[]).append(span)
+                refs=[dict(event_id=alias,span_id=key) for key,values in spans.items()
+                      if all(value==values[0] for value in values)]
+                choices=dict(matching_exposed_span_refs=refs[:12],matching_exposed_span_count=len(refs),
+                             limitation='仅列当前会话已交付的匹配片段，不自动选择正确版本或含义；仍须核对命题，未列完可read_record补读。')
+                raise ValueError('引文未在记录中唯一逐字出现，请使用read_record/read_window返回的{event_id,span_id}定位，不能自行猜测重复quote；定位候选='
+                                 +json.dumps(choices,ensure_ascii=False))
             end=start+len(quote)
         delivered = self._citation_records(alias)
         reached=start

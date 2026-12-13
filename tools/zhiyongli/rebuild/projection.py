@@ -43,9 +43,13 @@ def base_fingerprint(path):
     return dict(path=str(path.resolve()),sha256=sha.hexdigest(),stat=before)
 
 
-def open_timeline(path):
+def open_timeline(path, *, sealed_copy=False):
     """打开旧库或已封口投影；主文件stat防止混用，冻结记录另核正文摘要。"""
-    db=sqlite3.connect(readonly(Path(path)),uri=True)
+    path=Path(path)
+    if sealed_copy:
+        # 已验签的离线副本不建立WAL/SHM；未封口WAL必须拒绝，不能忽略新数据。
+        stable_stat(path)
+    db=sqlite3.connect(readonly(path)+('&immutable=1' if sealed_copy else ''),uri=True)
     try:
         value=identity(db)
         if value.get('format')!=FORMAT:return db

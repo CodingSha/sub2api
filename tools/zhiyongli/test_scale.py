@@ -70,7 +70,7 @@ class ScaleDatabaseTests(unittest.TestCase):
         self.db.execute('CREATE TABLE audit_whitelist_users(user_id bigint)')
         self.db.execute('''CREATE TABLE llm_audit_logs(id bigint PRIMARY KEY,updated_at timestamptz,user_id bigint,api_key_id bigint,session_id text,
             request_id text,request_count bigint,platform text,endpoint text,method text,model text,status_code int,
-            request_body text,response_body text,request_truncated boolean,response_truncated boolean,created_at timestamptz)''')
+            request_body text,response_body text,request_truncated boolean,response_truncated boolean,created_at timestamptz,user_agent text)''')
 
     def tearDown(self):
         from psycopg import sql

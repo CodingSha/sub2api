@@ -1,0 +1,50 @@
+/** 分歧工具不改变正式入口，并继承45次而非另开100次。 */
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const os=require('node:os');
+const path=require('node:path');
+const {createHash}=require('node:crypto');
+const contract=require('./candidate_resolution_contract.cjs');
+const production=require('./quality_agent_contract.cjs');
+const {resolveBudget}=require('./probe_budget.cjs');
+assert.equal(contract.phase,'candidate_adjudication');
+assert.equal(contract.maxToolErrors,10);
+assert.equal(contract.maxOutputTokens,32768);
+assert.equal(contract.toolsFor,null);
+assert(contract.tools.some(t=>t.name==='read_next_resolution_page'));
+const checkpoint=contract.tools.find(t=>t.name==='save_resolution_requirement');
+assert.equal(checkpoint.parameters.index.maximum,2);
+const requirementBase=require('./candidate_decision_contract.cjs').wireDecision.properties.requirements.items;
+for(const key of ['type','additionalProperties','required'])assert.deepEqual(checkpoint.parameters.requirement[key],requirementBase[key]);
+for(const key of Object.keys(requirementBase.properties))assert.deepEqual(checkpoint.parameters.requirement.properties[key],requirementBase.properties[key]);
+assert(!production.tools.some(t=>t.name==='save_resolution_findings'));
+const findingSchema=contract.tools.find(t=>t.name==='save_resolution_findings').parameters.findings.items;
+const finding=findingSchema.oneOf[0].properties;
+assert.deepEqual(finding.verdict.enum,['determined','unresolved','requires_fact_revision']);
+assert.equal(finding.limitations.maxItems,3);
+assert(finding.responsibility.required&&finding.excellence.required);
+assert.equal(Object.prototype.hasOwnProperty.call(finding,'claim_resolution'),false);
+assert.equal(Object.prototype.hasOwnProperty.call(findingSchema.oneOf[1].properties,'decision'),false);
+assert.equal(checkpoint.parameters.requirement.properties.target_id.required,false);
+assert.equal(checkpoint.parameters.requirement.properties.index.required,false);
+assert.equal(findingSchema.oneOf.length,2);
+assert.equal(findingSchema.oneOf[1].properties.claim_resolution.properties.selected_proposal.enum.join(','),'parent,review');
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'resolution-contract-'));
+try{
+ const parent=path.join(root,'review');const current=path.join(root,'resolution');fs.mkdirSync(parent);fs.mkdirSync(current);
+ const state=JSON.stringify({requests:15,resume_requests:30,cumulative_requests:45,request_limit:100});
+ fs.writeFileSync(path.join(parent,'run-state.json'),state);
+ fs.writeFileSync(path.join(current,'manifest.json'),JSON.stringify({case_id:'fixture'}));
+ fs.writeFileSync(path.join(current,'execution-budget.json'),JSON.stringify({case_id:'fixture',phase:'candidate_adjudication',max_requests:100}));
+ fs.writeFileSync(path.join(current,'resume-parent.json'),JSON.stringify({directory:parent,cumulative_requests:45,
+  files:{'run-state.json':createHash('sha256').update(state).digest('hex')}}));
+ const budget=resolveBudget(contract,current);assert.equal(budget.resume_requests,45);assert.equal(budget.request_limit,100);
+ fs.writeFileSync(path.join(current,'execution-budget.json'),JSON.stringify({case_id:'fixture',phase:'candidate_adjudication',max_requests:101}));
+ assert.throws(()=>resolveBudget(contract,current),/累计预算/);
+ fs.writeFileSync(path.join(current,'program-only.json'),'{}');
+ assert.throws(()=>contract.prepare(current),/程序夹具/);
+ fs.unlinkSync(path.join(current,'program-only.json'));
+ fs.writeFileSync(path.join(current,'candidate-resolution-input.json'),JSON.stringify({reservation:null}));
+ assert.throws(()=>contract.prepare(current),/单次登记/);
+}finally{fs.rmSync(root,{recursive:true,force:true});}
+process.stdout.write('分歧处理隔离、字段与累计预算合同通过\n');

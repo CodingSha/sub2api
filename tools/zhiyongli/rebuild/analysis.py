@@ -27,7 +27,23 @@ def array(value, maximum=100):
     if not isinstance(value, list) or len(value) > maximum:raise ValueError('数组超出范围')
 
 
+def source_bound_attributions(evidence):
+    """104候选按冻结输入集合约束累计归属；旧合同保持100条上限。"""
+    marker=evidence.directory/'candidate-policy.json'
+    if not marker.exists():return False
+    version=json.loads(marker.read_text()).get('version','')
+    if not version.startswith('zhiyongli-evidence-candidate-'):return False
+    date,revision=version.removeprefix('zhiyongli-evidence-candidate-').split('.')
+    return date>'20261210' or date=='20261210' and int(revision)>=104
+
+
 def validate(value, evidence, proofs=None, *, partial=False):
+    # 校验不写状态；返回前复核回执稳定性，避免每个重复引用都扫描全部文件。
+    with evidence.citation_validation():
+        return _validate(value,evidence,proofs,partial=partial)
+
+
+def _validate(value, evidence, proofs=None, *, partial=False):
     fields(value, ('version','case_id','input_attributions','tasks','judgments','limitations'))
     if value['version'] not in {VERSION,LEGACY_VERSION} or value['case_id'] != evidence.manifest['case_id']:
         raise ValueError('产物版本或冻结范围不符')
@@ -58,7 +74,7 @@ def validate(value, evidence, proofs=None, *, partial=False):
             errors.append(label+'：本人行为的判断须有已读文本，不能只用元数据观察')
 
     inputs = {key for key, row in headers.items() if row['requires_input_attribution']}
-    array(value['input_attributions'])
+    array(value['input_attributions'],len(inputs) if source_bound_attributions(evidence) else 100)
     attributed = {}
     for item in value['input_attributions']:
         fields(item, ('event_id','kind','reason','refs'))
@@ -186,8 +202,28 @@ def stage(operation, args, evidence):
         raise
 
 
+def explicit_source_stages(evidence):
+    marker=evidence.directory/'candidate-policy.json'
+    version=json.loads(marker.read_text()).get('version','') if marker.exists() else ''
+    if not version.startswith('zhiyongli-evidence-candidate-'):return False
+    date,_,revision=version.removeprefix('zhiyongli-evidence-candidate-').partition('.')
+    return revision.isdecimal() and (date>'20261210' or date=='20261210' and int(revision)>=109)
+
+
 def source_fact(value, fact, evidence):
     """仅为新事实工具从已核来源派生主体；不修改旧候选或已保存事实。"""
+    if 'evidence_stage' in fact:
+        if not explicit_source_stages(evidence):
+            raise ValueError('旧冻结事实工具不接受显式证据阶段')
+        fields(fact,('id','text','refs','evidence_stage'))
+        requested=fact['evidence_stage']
+        if requested not in FACT_STAGES:raise ValueError('证据阶段未登记')
+        # 只转换字段表达；主体仍由既有来源规则派生，不能靠填写阶段改变来源。
+        hint=None if requested in {'agent_execution','background','unresolved'} else requested
+        result=source_fact(value,dict(id=fact['id'],text=fact['text'],refs=fact['refs'],person_stage=hint),evidence)
+        if result['evidence_stage']!=requested:
+            raise ValueError('声明阶段与已核来源不符：实际为'+result['evidence_stage'])
+        return result
     fields(fact,('id','text','refs','person_stage'))
     person_stages=FACT_STAGES-{'agent_execution','background'}
     stage_hint=fact['person_stage']

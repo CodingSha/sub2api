@@ -118,9 +118,9 @@ func (s *Store) StartReportRecheck(ctx context.Context, id, actor int64) (Job, e
 		return Job{}, invalid("账户不在当前个人评审范围")
 	}
 	rule := QualityProcessRule
-	if strings.HasPrefix(originalRule, "plan:") {
+	if strings.HasPrefix(originalRule, "plan:") || strings.HasPrefix(originalRule, "reviewed:") {
 		if !IsProcessRule(originalRule) {
-			return Job{}, invalid("原方案不再登记，不能切换规则复评")
+			return Job{}, invalid("原方案或复核规则不再登记，不能切换规则复评")
 		}
 		rule = originalRule
 	}

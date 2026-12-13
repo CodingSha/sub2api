@@ -9,6 +9,15 @@
 - 评审入口：`tools/zhiyongli/worker.py`；新版执行、来源处理和评分业务：`tools/zhiyongli/rebuild/`；容器配置：`deploy/`。
 - 本文件记录项目事实与操作入口。当前任务范围、授权及用户最新确认优先；进度、临时许可和镜像版本须结合最新执行记录核对。
 
+## 智用力本机验证与升级数据存放（2026-12-06）
+
+- 用户已明确要求：本项目后续评审流程验证、优化、自测、容量试验和升级产生的相关数据统一放SSD，不在项目目录或系统临时目录累计。此授权包含本机智用力评审所需的私有来源副本、数据库/索引、模型请求与回执、检查点、影子结果及诊断日志；不等于允许发布、修改生产配置或正式成绩。
+- 默认数据根目录为 `/Volumes/Gary SSD 1T/CodexWork/private/zhiyongli`，建议使用环境变量 `ZHIYONGLI_VALIDATION_ROOT`，每项任务使用独立子目录。生成数据前核对卷已挂载、可写且UUID为 `D5E8BEBA-511B-4B30-855E-2A2BD54A30B2`；不可用时停止相关落盘并说明，不静默回退到仓库、`outputs/`、`.codex/private/`或内置盘批量写入。
+- 私有任务目录分开存放 `sources/`、`runs/`、`tmp/`、`cache/`、`receipts/`。模型正文、员工来源和凭据值不得进入可提交文档；私有目录至少700、文件600，SSD忽略所有权时须配置并核对明确的私有ACL，不只依赖POSIX所有者。原有凭据继续使用既有Mac私密配置，不随数据迁移扩大分发。
+- 执行前显式把 `--output`、状态目录、日志、下载目录和可配置缓存指向本任务SSD目录；`TMPDIR`、`SQLITE_TMPDIR`、`PYTHONPYCACHEPREFIX`、`XDG_CACHE_HOME`及工具自己的临时/缓存参数也指向该目录，或使用Python `-B`禁止生成字节码。虚拟机和Docker数据盘、可落盘缓存使用SSD；源码、Git工作树及精简脱敏验收文档保留在仓库。不得把内存限制调大来掩盖容量问题；生产等价容器继续使用原CPU、2GiB内存及PID合同，Mac全局交换文件不通过修改项目路径来迁移。
+- 本轮实际数据目录为 `/Volumes/Gary SSD 1T/CodexWork/private/zhiyongli/review-validation-20261206`。旧路径仅可保留指向SSD的兼容链接；新增试验直接使用SSD真实路径，不在旧位置创建第二份数据。
+- 迁移先复制并逐文件核对SHA256、大小、权限和纳秒mtime，保留冻结来源、检查点、所有已用请求及旧结果；确认作业安全结束后再切换路径并核验恢复。不得改写旧case_id或清零预算来迁移，不得直接搬走活动作业正在依赖的文件。保留必要依赖与失败证据；未经核对不自动清理私有数据目录。
+
 ## 生产访问：先确认已有连接
 
 生产主机是 **`10.251.32.231`**，属于私网地址。已验证的本机访问入口是 **Termius 中保存的 `zhiyongli-production` 连接**，登录用户为 `boss_prod_yw`。这个名字只是原 AIHub 主机的连接别名，不代表另建了一套智用力服务器。Termius 中另一条堡垒机连接是跳板入口。
@@ -24,7 +33,7 @@ Termius 会话是否连接、终端是否有前台任务属于实时状态。先
 
 ## 智用力生产定位
 
-以下为 2026-12-05 已验证的部署基线，后续部署变更应同步更新本节及生产记录：
+以下为 2026-12-08 已验证的部署基线，后续部署变更应同步更新本节及生产记录：
 
 | 对象 | 配置 |
 | --- | --- |
@@ -40,9 +49,11 @@ Termius 会话是否连接、终端是否有前台任务属于实时状态。先
 | 清理机制发布包 | `/data/zhiyongli/releases/zhiyongli-retention-20261202` |
 | 应用版本恢复包 | `/data/zhiyongli/releases/zhiyongli-version-20261202` |
 | 评审方案分层发布包 | `/data/zhiyongli/releases/zhiyongli-plan-20261202` |
-| 当前主应用镜像 | `sub2api:0.2.27-zhiyongli-6338c1180` |
+| 当前主应用镜像 | `sub2api:0.2.28-zhiyongli-f4dddd584` |
 | 当前Worker镜像 | `zhiyongli-worker:process-20261205-publication-b9ec0a394` |
-| 当前运行env | `/data/zhiyongli/release-private/pmje24-20261201/runtime-publication-20261205.env` |
+| 当前主应用env | `/data/zhiyongli/release-private/aihub-20261208/runtime-app-0.2.28.env` |
+| 当前Worker env | `/data/zhiyongli/release-private/pmje24-20261201/runtime-publication-20261205.env` |
+| 本次应用升级包 | `/data/zhiyongli/releases/aihub-20261208` |
 
 通过已连接的生产终端执行下列已验证观察命令：
 
@@ -62,6 +73,8 @@ sudo -n python3 /data/zhiyongli/releases/zhiyongli-worktime-20261201/observe.py
 - 只有Worker变更时只更新唯一Worker。主应用确需更新时，保留完整Compose配置、当前Worker、数据服务与评审状态，发布后同时验证二进制、版本接口和实际页面显示，不能只检查容器healthy。
 
 ## 当前评审配置与调度
+
+2026-12-08 15:25已仅更新主应用至上游0.2.28，来源提交`f4dddd584`；实际二进制、公开接口与Chrome页面版本一致。唯一Worker、PostgreSQL、Redis未重建，3574个评审状态/配置文件及5张智用力表内容摘要保持；模型、评分、预算、检查点和执行窗口不变。本地优化分支及105个原修改文件保持，候选流程未带入生产。主应用与Worker当前env分别登记于上表，不要混用。详见[0.2.28升级与生产验收](docs/SUB2API_UPGRADE_20261208.md)。下述12/5及更早发布为历史记录。
 
 2026-12-05 20:47仅更新唯一Worker，源码提交`b9ec0a394`，修复复合事实的触发引用混入工具回执及发布上下文含NUL字符导致的报告接入失败。20:48原作业2222、2235分别取得Run1706、1707并发布，新增模型请求0，原评分、证据和请求用量保留。20:49数据库实查本周107/107作业完成、107份正式报告published，其中59份有总分、48份观察说明，失败/运行/排队均0；20:50核验Worker健康、调度ready、无暂停及顶层错误。主应用、PostgreSQL及Redis容器保持；当前镜像/env以上表为准。正式报告按人完成即发布，不统一等待周一；本周交付截止仍为12/7 08:00。详见[周评发布修复与验收](docs/ZHIYONGLI_PUBLICATION_FIX_20261205.md)。下述12/3及更早操作为历史记录。
 

@@ -13,9 +13,10 @@ function outputTokens(contract){
 function resolveBudget(contract,directory){
  const elapsedLimit=contract.maxElapsedMs??180000;
  if(!Number.isSafeInteger(elapsedLimit)||elapsedLimit<1000||elapsedLimit>1800000)throw new Error('阶段总时限须在1秒至30分钟内');
+ if(contract.deadlinePolicy!==undefined&&contract.deadlinePolicy!=='checkpoint_before_request')throw new Error('未登记的阶段时限策略');
  let requestLimit=contract.maxRequestsFor?.(directory)??contract.maxRequests??8;
  if(!Number.isSafeInteger(requestLimit)||requestLimit<1)throw new Error('请求预算须为正整数');
- let previous=0;
+ let previous=0,inheritedErrors,correctedErrors=0;
  const parentFile=path.join(directory,'resume-parent.json');
  if(fs.existsSync(parentFile)){
   const parent=JSON.parse(fs.readFileSync(parentFile,'utf8'));
@@ -27,6 +28,18 @@ function resolveBudget(contract,directory){
   const bytes=fs.readFileSync(path.join(parent.directory,'run-state.json'));
   if(createHash('sha256').update(bytes).digest('hex')!==parent.files['run-state.json'])throw new Error('续跑父预算记录已变化');
   const state=JSON.parse(bytes);
+  if(contract.carryToolErrors&&state.phase===contract.phase){
+   inheritedErrors=state.tool_errors||0;
+   const repair=contract.toolErrorAllowanceFor?.(directory);
+   if(repair!==undefined){
+    const repairVersion=contract.toolErrorRepairVersion||'zhiyongli-attribution-capacity-recovery-20261210.1';
+    if(repair.version!==repairVersion||!Number.isSafeInteger(repair.corrected_program_tool_errors)
+      ||repair.corrected_program_tool_errors<=0||repair.corrected_program_tool_errors>inheritedErrors||!/^[a-f0-9]{64}$/.test(repair.proof_sha256||''))throw new Error('程序容量错误的原生修复证明无效');
+    correctedErrors=repair.corrected_program_tool_errors;
+   }
+   if(state.corrected_program_tool_errors!==undefined&&state.corrected_program_tool_errors!==correctedErrors)throw new Error('程序错误归因不能在后续上下文丢弃或重复增加');
+   if(!Number.isSafeInteger(inheritedErrors)||inheritedErrors<0||inheritedErrors-correctedErrors>=(contract.maxToolErrors||Infinity))throw new Error('原阶段工具错误已达止损或次数无效，不能借新上下文重置');
+  }
   previous=state.cumulative_requests??((state.resume_requests||0)+state.requests);
   if(!Number.isSafeInteger(previous)||previous<0||parent.cumulative_requests!==previous)throw new Error('续跑累计请求数不符');
   if(state.request_limit!==undefined){
@@ -63,7 +76,27 @@ function resolveBudget(contract,directory){
  if(previous>=requestLimit)throw new Error('累计请求预算已耗尽，不能自动续跑');
  const budgetFile=path.join(directory,'execution-budget.json');
  return {request_limit:requestLimit,resume_requests:previous,execution_timeout_ms:elapsedLimit,
+  ...(inheritedErrors!==undefined?{tool_errors:inheritedErrors,inherited_tool_errors:inheritedErrors,new_tool_errors:0}:{}),
+  ...(correctedErrors?{corrected_program_tool_errors:correctedErrors,effective_tool_errors:inheritedErrors-correctedErrors}:{}),
+  ...(contract.deadlinePolicy?{execution_deadline_policy:contract.deadlinePolicy}:{}),
   execution_budget_sha256:fs.existsSync(budgetFile)?createHash('sha256').update(fs.readFileSync(budgetFile)).digest('hex'):null};
+}
+function effectiveToolErrors(state){
+ const total=state.tool_errors??0,corrected=state.corrected_program_tool_errors??0;
+ if(!Number.isSafeInteger(total)||!Number.isSafeInteger(corrected)||corrected<0||corrected>total)throw new Error('工具错误总数或程序故障归因无效');
+ return total-corrected;
+}
+function guardElapsedBudget(contract,state,directory,now=Date.now()){
+ if(contract.deadlinePolicy!=='checkpoint_before_request')return;
+ const elapsed=now-state.started_at;
+ if(elapsed<state.execution_timeout_ms)return;
+ if(state.pending_request)throw new Error('时限边界不能中断仍在途的请求');
+ const proof={version:'zhiyongli-request-boundary-20261207.1',policy:'checkpoint_before_request',request_sent:false,
+  limit_ms:state.execution_timeout_ms,elapsed_ms:elapsed,requests:state.requests,
+  cumulative_requests:state.requests+(state.resume_requests||0)};
+ fs.writeFileSync(path.join(directory,'time-boundary.json'),JSON.stringify(proof),{mode:0o600,flag:'wx'});
+ const error=new Error('已到阶段时限；上次请求已收口，在下一次发送前保留检查点');
+ error.name='ElapsedBudgetError';throw error;
 }
 function guardOutputBudget(contract,api,payload,directory){
  if(!contract.minimumOutputTokens)return;
@@ -78,4 +111,6 @@ function guardOutputBudget(contract,api,payload,directory){
 }
 exports.resolveBudget=resolveBudget;
 exports.guardOutputBudget=guardOutputBudget;
+exports.guardElapsedBudget=guardElapsedBudget;
 exports.outputTokens=outputTokens;
+exports.effectiveToolErrors=effectiveToolErrors;

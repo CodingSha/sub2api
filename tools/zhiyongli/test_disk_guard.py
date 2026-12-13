@@ -34,10 +34,15 @@ class DiskGuardTests(unittest.TestCase):
 
     def test_model_request_stops_before_budget_or_network(self):
         from worker import JobClient
-        client=object.__new__(JobClient)
-        client.root=Path('/tmp')
-        with patch('disk_guard.require_space', side_effect=Paused('needs_review','磁盘保护')):
-            with self.assertRaises(Paused):client._call({},Path('/unused-receipt'))
+        from model_config import ModelConfig
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);client=JobClient(ModelConfig('https://ai.apsatcom.com',root/'unused'),root/'job',1)
+            with patch('disk_guard.require_space', side_effect=Paused('needs_review','磁盘保护')), \
+                    patch('runtime.CompanyClient._call') as send:
+                with self.assertRaises(Paused):client._call({},root/'receipt.json')
+            send.assert_not_called()
+            self.assertEqual(0,client.budget.used())
+            self.assertFalse((root/'receipt.json').exists())
 
     def test_pause_prevents_new_reservation_without_touching_existing_receipts(self):
         from worker import JobClient

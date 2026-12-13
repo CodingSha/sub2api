@@ -131,6 +131,17 @@ def save_attributions(directory,evidence,saved,rows):
     """归属独立落盘，无本人任务时也能完整说明来源；相同种类复用原证明。"""
     current=copy.deepcopy(saved)
     attrs={row['event_id']:row for row in current['analysis']['input_attributions']}
+    from .analysis import explicit_source_stages
+    if explicit_source_stages(evidence):
+        conflicts=[]
+        for row in rows:
+            fields(row,('event_id','kind','reason','refs'))
+            previous=attrs.get(row['event_id'])
+            if previous and previous['kind']!=row['kind']:
+                conflicts.append(dict(event_id=row['event_id'],saved_kind=previous['kind'],submitted_kind=row['kind']))
+        if conflicts:
+            raise ValueError('本批未写入；已核输入归属不覆盖，以下为全部冲突，保留原判断并只补未存项：'
+                             +json.dumps(conflicts,ensure_ascii=False))
     for row in rows:
         fields(row,('event_id','kind','reason','refs'))
         source=evidence._row(row['event_id'])

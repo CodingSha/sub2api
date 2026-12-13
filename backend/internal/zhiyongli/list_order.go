@@ -21,7 +21,10 @@ func reportOrder(f Filter) (string, error) {
 		if direction == "desc" {
 			dir = "DESC"
 		}
-		if f.Sort == "score_"+direction && f.PeriodType != "day" {
+		if f.Sort == "score_"+direction {
+			if f.PeriodType == "day" {
+				return "", invalid("日记录不支持按隐藏总分排序")
+			}
 			return "NULLIF(r.body->>'score','')::numeric " + dir + " NULLS LAST,r.period_start DESC,r.id DESC", nil
 		}
 		code := strings.TrimSuffix(f.Sort, "_"+direction)

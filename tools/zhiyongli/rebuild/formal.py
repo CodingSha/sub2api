@@ -18,6 +18,8 @@ class AssessmentPending(ValueError):
 
 def build(directory, *, closing_directory=None, provisional=False):
     directory = Path(directory)
+    if (directory/'candidate-policy.json').exists():
+        raise ValueError('隔离候选不能封装为正式生产报告')
     ledger = audit(directory)
     if not ledger['ready_for_semantic_review']:
         raise ValueError('正式报告要求评审已完整结束')

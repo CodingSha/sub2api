@@ -14,8 +14,14 @@ from .task_quality_scores import aggregate
 from .timeline import digest
 
 
-def fact_refs(facts, ids):
-    if not isinstance(ids, list) or len(ids) != len(set(ids)) or any(key not in facts for key in ids):
+def fact_refs(facts, ids, *, selectors=False):
+    if selectors:
+        if (not isinstance(ids,list) or len({digest(value) for value in ids})!=len(ids)
+                or any(not isinstance(value,str) and not (isinstance(value,dict) and set(value)=={'fact_id','ref_index'}) for value in ids)):
+            raise ValueError('能力依据须为不重复的本任务事实编号或明确的fact_id/ref_index')
+        from .candidate_payload import references
+        return references(ids,facts)
+    if not isinstance(ids, list) or any(not isinstance(key,str) for key in ids) or len(ids) != len(set(ids)) or any(key not in facts for key in ids):
         raise ValueError('须引用本任务内唯一的已保存事实编号')
     return list({digest(ref): ref for key in ids for ref in facts[key]['refs']}.values())
 
@@ -27,6 +33,16 @@ def gain_span(evidence, gain):
         raise ValueError('突出改善摘句须在实际已读引用中唯一出现，8至300字')
     start = proof['start'] + proof['quote'].index(quote)
     return proof['body_sha256'], start, start + len(quote)
+
+
+def eligible_primary_fact_ids(facts, item_code, *, definition=None):
+    """只计算有分判断的主体与阶段准入，不证明行为、质量或原文已交付。"""
+    definition = rubric() if definition is None else definition
+    eligible = {stage for item in definition['items'] if item['item_code'] == item_code
+                for facet in item['observation_facets'] for stage in facet['eligible_stages']}
+    return {key for key, fact in facts.items()
+            if fact['subject'] in {'person_instruction', 'submitted_material'}
+            and fact['evidence_stage'] in eligible}
 
 
 def observation(evidence, saved, item_code, row, gains):
@@ -52,13 +68,12 @@ def observation(evidence, saved, item_code, row, gains):
     if row['evidence_state'] not in {'sufficient','partial','insufficient'}:
         raise ValueError('证据状况未登记')
     if scored:
-        eligible = {stage for item in definition['items'] if item['item_code'] == item_code
-                    for facet in item['observation_facets'] for stage in facet['eligible_stages']}
         if not primary or row['evidence_state'] == 'insufficient':
             raise ValueError('没有本人对应行为或证据不足时不得给等级')
-        if any(facts[key]['subject'] not in {'person_instruction','submitted_material'}
-               or facts[key]['evidence_stage'] not in eligible for key in row['fact_ids']):
-            raise ValueError(f"{row['task_id']}/{row['facet_code']}本人依据不适用："+','.join(f"{key}={facts[key]['subject']}/{facts[key]['evidence_stage']}" for key in row['fact_ids'])+'；未在当前子项登记阶段的材料、未知主体及AI/工具事实移至context_fact_ids，fact_ids只保留合法本人依据，不能降低等级来绕过主体核验')
+        eligible = eligible_primary_fact_ids(facts, item_code, definition=definition)
+        invalid = [key for key in row['fact_ids'] if key not in eligible]
+        if invalid:
+            raise ValueError(f"{row['task_id']}/{row['facet_code']}本人依据不适用："+','.join(f"{key}={facts[key]['subject']}/{facts[key]['evidence_stage']}" for key in invalid)+'；未在当前子项登记阶段的材料、未知主体及AI/工具事实移至context_fact_ids，fact_ids只保留合法本人依据，不能降低等级来绕过主体核验')
     for ref in [*primary, *context]:
         evidence.cite(ref)
     for key in ('reason','evidence_note'):
@@ -101,7 +116,7 @@ def observation(evidence, saved, item_code, row, gains):
     return result
 
 
-def capability(evidence, saved, row):
+def capability(evidence, saved, row, *, allow_generic_tool=False,select_case_refs=False):
     fields(row, ('id','task_id','capability_kind','capability_name','workflow_origin','trigger_mode','trigger',
                  'trigger_fact_ids','definition','definition_fact_ids','execution_state','steps',
                  'execution_fact_ids','effect','limitations'))
@@ -109,7 +124,8 @@ def capability(evidence, saved, row):
     if not task:
         raise ValueError('能力应用须指向已保存任务')
     facts = {fact['id']: fact for fact in task['process']}
-    if row['capability_kind'] not in {'skill','mcp','workflow','direct_model'} or row['workflow_origin'] not in {'personal_preset','existing_workflow','agent_planned','none'}:
+    kinds = {'skill','mcp','workflow','direct_model'} | ({'tool'} if allow_generic_tool else set())
+    if row['capability_kind'] not in kinds or row['workflow_origin'] not in {'personal_preset','existing_workflow','agent_planned','none'}:
         raise ValueError('能力或工作流种类未登记')
     if row['trigger_mode'] not in {'command','named_language','task_implicit','agent_selected','standing_delegation','direct_request','activation_observed'}:
         raise ValueError('触发方式未登记')
@@ -119,7 +135,7 @@ def capability(evidence, saved, row):
     result = {key:value for key,value in row.items() if not key.endswith('_fact_ids') and key != 'task_id'}
     result.update(task=task['title'],goal=task['goal'])
     for name in ('trigger','definition','execution'):
-        result[name+'_refs'] = fact_refs(facts,row[name+'_fact_ids'])
+        result[name+'_refs'] = fact_refs(facts,row[name+'_fact_ids'],selectors=select_case_refs)
     # 复合事实可同时引用用户和工具；触发依据只取其中的用户/委托部分。
     from .publication_repair import human_trigger
     result['trigger_refs'] = [ref for ref in result['trigger_refs']
@@ -131,22 +147,23 @@ def capability(evidence, saved, row):
         fields(step, ('name','state','fact_ids'))
         if step['state'] not in states:
             raise ValueError('能力步骤状态未登记')
-        result['steps'].append(dict(name=step['name'],state=step['state'],refs=fact_refs(facts,step['fact_ids'])))
+        result['steps'].append(dict(name=step['name'],state=step['state'],refs=fact_refs(facts,step['fact_ids'],selectors=select_case_refs)))
     from .efficiency import validate_case
-    validate_case(evidence,result,saved_facts=True)
+    validate_case(evidence,result,saved_facts=True,allow_generic_tool=allow_generic_tool)
     result['use_role']='applied'
     result['task_id']=task['id']
     return result
 
 
-def save_item(directory, evidence, saved, args):
+def prepare_item(directory, evidence, saved, args, *, append=False,allow_generic_tool=False,select_case_refs=False):
     fields(args, ('item_code','observations','capability_cases'))
     code = args['item_code']
-    if code not in ITEM_CODES or any(item['item_code'] == code for item in saved['items']):
+    previous = next((item for item in saved['items'] if item['item_code'] == code), None)
+    if code not in ITEM_CODES or previous is not None and not append:
         raise ValueError('子项未知或已完成，不重复评审')
     if not isinstance(args['observations'],list) or len(args['observations'])>12 or not isinstance(args['capability_cases'],list) or len(args['capability_cases'])>4:
         raise ValueError('每项最多4个完整代表任务、12条判据和4个实际应用案例；已存事实保留可查')
-    if not args['observations'] and saved['analysis']['tasks']:
+    if not args['observations'] and saved['analysis']['tasks'] and not append:
         raise ValueError('已有任务不能提交空判据；请选择相关任务逐项说明质量、缺证或不适用，预算不足属于执行未完成，不是员工缺证')
     gains = {}
     for item in saved['items']:
@@ -161,7 +178,7 @@ def save_item(directory, evidence, saved, args):
             errors.append(f"{row.get('task_id','?')}/{row.get('facet_code','?')}：{error}")
     cases=[]
     for row in args['capability_cases']:
-        try:cases.append(capability(evidence,saved,row))
+        try:cases.append(capability(evidence,saved,row,allow_generic_tool=allow_generic_tool,select_case_refs=select_case_refs))
         except (ValueError,KeyError,TypeError) as error:
             errors.append(f"能力案例{row.get('id','?')}/任务{row.get('task_id','?')}：{error}")
     if errors:
@@ -170,7 +187,7 @@ def save_item(directory, evidence, saved, args):
     for task_id in {row['task_id'] for row in rows}:
         if {row['facet_code'] for row in rows if row['task_id'] == task_id} != set(facets):
             raise ValueError('同一子项中的每个候选任务须处置三个判据，缺证与不适用不补分')
-    if not rows or all(row['state'] != 'scored' for row in rows):
+    if not append and (not rows or all(row['state'] != 'scored' for row in rows)):
         if not task_agent.all_control(evidence,saved) and len(task_agent.search_proofs(evidence,code)) < 2:
             raise ValueError('整项缺证前须完成两组全量检索，不能把尚未取证当作缺证')
     if not code.startswith('E') and args['capability_cases']:
@@ -201,7 +218,17 @@ def save_item(directory, evidence, saved, args):
             missing_cases.add(row['task_id'])
         row['case_ids'] = [case['id'] for case in applied]
     if missing_cases:
-        raise ValueError('以下任务缺少实际应用案例：'+','.join(sorted(missing_cases))+'；E1须有本人触发与实际执行依据，E2另须至少两步实际承接（planned/not_recorded不计）。只修正这些案例，材料出现和计划不能代替。')
+        hint='若全范围没有实际执行依据，相关判据保留缺证；不能反复编造执行案例。' if append else '只修正这些案例，材料出现和计划不能代替。'
+        raise ValueError('以下任务缺少实际应用案例：'+','.join(sorted(missing_cases))+'；E1须有本人触发与实际执行依据，E2另须至少两步实际承接（planned/not_recorded不计）。'+hint)
+    if previous is not None:
+        # 隔离候选允许分批补齐所选任务；旧判据不可覆盖，生产默认仍为一次保存。
+        rows = previous['quality_score']['observations'] + rows
+        old_cases = {case['id']: case for case in previous.get('efficiency_cases', [])}
+        for case in cases:
+            if case['id'] in old_cases and old_cases[case['id']] != case:
+                raise ValueError('已核能力案例不能改写')
+            old_cases[case['id']] = case
+        cases = list(old_cases.values())
     placeholders = [dict(item_code=key,quality_score=dict(observations=rows if key == code else [])) for key in ITEM_CODES]
     calculation = next(row for row in aggregate(placeholders)['items'] if row['item_code'] == code)
     item = dict(item_code=code,state='scored' if calculation['score'] is not None else 'unobservable',
@@ -214,9 +241,14 @@ def save_item(directory, evidence, saved, args):
     if code.startswith('E'):
         item['efficiency_cases'] = cases
     current = copy.deepcopy(saved)
-    current['items'].append(item)
+    current['items'] = [old for old in current['items'] if old['item_code'] != code] + [item]
+    return dict(saved=code,score=calculation['score'],remaining=[key for key in ITEM_CODES if key not in {item['item_code'] for item in current['items']}]),current
+
+
+def save_item(directory, evidence, saved, args, *, append=False):
+    result,current=prepare_item(directory,evidence,saved,args,append=append)
     save(directory/'task-agent-staged.json',current)
-    return dict(saved=code,score=calculation['score'],remaining=[key for key in ITEM_CODES if key not in {item['item_code'] for item in current['items']}])
+    return result
 
 
 def finish(directory,evidence,saved,args):
@@ -240,6 +272,7 @@ def finish(directory,evidence,saved,args):
     candidate = dict(version=VERSION,case_id=evidence.manifest['case_id'],period=period,items=sorted(saved['items'],key=lambda row:ITEM_CODES.index(row['item_code'])),
                      calculation=calculation,summary=args['summary'],limitations=args['limitations'],analysis=saved['analysis'],
                      semantic_validation='not_independently_verified')
+    if 'claim_support' in saved:candidate['claim_support']=saved['claim_support']
     report = assemble(directory,candidate,value)
     save(directory/'submitted.json',candidate)
     save(directory/'validation.json',dict(candidate_sha256=digest(candidate)))

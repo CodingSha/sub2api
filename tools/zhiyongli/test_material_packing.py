@@ -18,6 +18,7 @@ from test_source_index import source, Client as ReadbackClient
 class PackedClient(ReadbackClient):
     supports_material_packing=True
     identification_payload=CompanyClient.identification_payload
+    request_payload=CompanyClient.request_payload
     config=SimpleNamespace(model='synthetic',timeout=180)
 
 

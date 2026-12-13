@@ -102,11 +102,12 @@ def related(directory,evidence,args):
         limitation='同调用ID或同请求的出现关系，不自动证明本人、实际发生时刻或同一任务；重复正文只合并导航。'),'related',args)
 
 
-def validate_case(evidence,value,*,saved_facts=False):
+def validate_case(evidence,value,*,saved_facts=False,allow_generic_tool=False):
     fields(value,('id','task','goal','capability_kind','capability_name','workflow_origin','trigger_mode','trigger',
         'trigger_refs','definition','definition_refs','execution_state','steps','execution_refs','effect','limitations'))
     for key in ['id','task','goal','capability_name','trigger','definition','effect']:text(value[key],1600)
-    if value['capability_kind'] not in KINDS or value['workflow_origin'] not in ORIGINS or value['trigger_mode'] not in TRIGGERS or value['execution_state'] not in STATUSES:
+    kinds = KINDS | ({'tool'} if allow_generic_tool else set())
+    if value['capability_kind'] not in kinds or value['workflow_origin'] not in ORIGINS or value['trigger_mode'] not in TRIGGERS or value['execution_state'] not in STATUSES:
         raise ValueError('能力、来源、触发方式或执行状态未登记')
     for key in ['trigger_refs','definition_refs','execution_refs']:refs(evidence,value[key],saved_facts=saved_facts)
     if not value['trigger_refs']:raise ValueError('须引用用户任务触发或持续委托依据')

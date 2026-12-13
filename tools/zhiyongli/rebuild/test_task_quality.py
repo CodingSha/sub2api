@@ -3,6 +3,7 @@ import copy
 import json
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from . import test_task_agent as fixtures
 from .quality_agent import dispatch
@@ -87,6 +88,34 @@ class QualityAgentTests(unittest.TestCase):
         args['observations'][0]['fact_ids']=['invented']
         with self.assertRaisesRegex(ValueError,'已保存事实'):dispatch(self.directory,'quality_item',args)
 
+    def test_primary_diagnostic_only_rejects_material_not_eligible_feedback(self):
+        from .quality_agent import observation
+        saved=json.loads((self.directory/'task-agent-staged.json').read_text())
+        fact=saved['analysis']['tasks'][0]['process'][0]
+        fact.update(evidence_stage='feedback_response')
+        material=dict(copy.deepcopy(fact),id='t1:material',subject='submitted_material',evidence_stage='provided_material')
+        saved['analysis']['tasks'][0]['process'].append(material)
+        row=self.observation('E2',2);row['fact_ids']=[fact['id'],material['id']]
+        before=copy.deepcopy(saved)
+        with self.assertRaises(ValueError) as error:observation(self.evidence,saved,'E2',row,{})
+        self.assertIn('t1:material=submitted_material/provided_material',str(error.exception))
+        self.assertNotIn(fact['id']+'=',str(error.exception))
+        row['fact_ids']=[fact['id']];row['context_fact_ids']=[material['id']]
+        self.assertEqual(observation(self.evidence,saved,'E2',row,{})['level'],3)
+        self.assertEqual(saved,before)
+
+    def test_non_scored_evidence_is_not_narrowed_by_primary_score_eligibility(self):
+        from .quality_agent import observation
+        saved=json.loads((self.directory/'task-agent-staged.json').read_text())
+        fact=saved['analysis']['tasks'][0]['process'][0]
+        fact.update(subject='submitted_material',evidence_stage='provided_material')
+        for state in ('unobservable','not_applicable'):
+            row=dict(self.observation('E1',2),state=state,level=None)
+            result=observation(self.evidence,saved,'E1',row,{})
+            self.assertEqual(result['fact_ids'],[fact['id']])
+            self.assertEqual(result['state'],state)
+            self.assertIsNone(result['level'])
+
     def test_append_after_scoring_keeps_prior_evidence_and_header(self):
         self.save('P1');task=self.task();new=copy.deepcopy(task['task']['process'][0]);new['id']='p2'
         task['task']['process'].append(new)
@@ -151,6 +180,25 @@ class QualityAgentTests(unittest.TestCase):
         value=self.report();self.assertEqual(value['calculation']['score'],'85.0')
         self.assertEqual(len(value['rule']['quality_facets']),24)
         self.assertTrue(value['items'][0]['quality_score']['observations'][0]['refs'][0] in value['citations'])
+
+    def test_report_rejects_receipt_changed_during_assembly_before_saving(self):
+        from . import report
+        directory=self.directory
+        class ChangedReceipt(report.Evidence):
+            def cite(self,ref):
+                result=super().cite(ref)
+                if not getattr(self,'changed',False):
+                    path=next((directory/'reads').glob('*.json'))
+                    # 正文仍可解析且语义不变，原证明在校验中被写过也必须拒绝。
+                    path.write_bytes(path.read_bytes()+b' ')
+                    self.changed=True
+                return result
+        with patch.object(report,'Evidence',ChangedReceipt):
+            with self.assertRaisesRegex(ValueError,'校验期间读取或暴露回执发生变化'):
+                self.report()
+        self.assertFalse((directory/'submitted.json').exists())
+        self.assertFalse((directory/'report.json').exists())
+        self.assertEqual(len(json.loads((directory/'task-agent-staged.json').read_text())['items']),8)
 
     def test_workflow_reuses_checked_capability_without_resubmitting_case(self):
         value=self.report(workflow=True)

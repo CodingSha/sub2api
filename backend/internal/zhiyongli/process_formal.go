@@ -22,6 +22,10 @@ func IsProcessRule(rule string) bool {
 	if rule == FormalProcessRule || rule == QualityProcessRule {
 		return true
 	}
+	if reviewedRuleID.MatchString(rule) {
+		_, err := registeredReviewedRule(rule)
+		return err == nil
+	}
 	_, _, err := registeredReviewPlan(rule)
 	return err == nil
 }

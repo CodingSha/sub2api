@@ -95,17 +95,36 @@ def _prepare_recovery(parent, target, attempt, used, native, authorized):
     content=['manifest.json','quality-rule.json','task-index.json','task-index.sqlite','task-agent-staged.json',
         'task-reading-progress.json','pending-task-facts.json','prior-task-memory.json','execution-budget.json',
         'assessment-pending.json','execution-policy.json','review-plan.json']
+    # 隔离候选的显式检查点随累计账簿继承；正常生产目录没有这些文件。
+    content += ['candidate-policy.json','source-dispositions.json','candidate-selection.json',
+                'candidate-review-input.json','candidate-review-staged.json','candidate-inventory.json',
+                'prior-source-hints.json','capacity-recovery.json','candidate-resolution-input.json','candidate-resolution-staged.json',
+                'candidate-resolution-requirements.json','candidate-task-claims.json']
     files={}
     for name in content:
         source=parent/name
         if source.exists():
             files[name]=file_fingerprint(source)['sha256'];shutil.copyfile(source,target/name)
+    # 候选原生执行的冻结实现必须随恢复链继承；生产目录没有该清单，不改变生产恢复行为。
+    implementation_manifest=parent/'implementation-manifest.json'
+    if implementation_manifest.exists():
+        manifest=read(implementation_manifest)
+        files['implementation-manifest.json']=file_fingerprint(implementation_manifest)['sha256']
+        shutil.copyfile(implementation_manifest,target/'implementation-manifest.json')
+        for relative in manifest.get('files',{}):
+            source=parent/'implementation/tools/zhiyongli/rebuild'/relative
+            if not source.is_file():raise Incomplete('候选冻结实现文件缺失：'+str(relative))
+            destination=target/'implementation/tools/zhiyongli/rebuild'/relative
+            destination.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+            shutil.copyfile(source,destination)
+            files['implementation/tools/zhiyongli/rebuild/'+relative]=file_fingerprint(source)['sha256']
     for folder in ['reads','exposures','context-dispositions','fact-withdrawals','pending-item-dispositions','restored-task-facts']:
         for path in (parent/folder).glob('*.json'):
             relative=str(path.relative_to(parent));files[relative]=file_fingerprint(path)['sha256']
             destination=target/folder/(('inherited-'+path.name) if folder=='exposures' else path.name);destination.parent.mkdir(exist_ok=True,mode=0o700)
             shutil.copyfile(path,destination)
-    for name in ['run-state.json','implementation-manifest.json','resume-parent.json','submitted.json','report.json']:
+    for name in ['run-state.json','implementation-manifest.json','resume-parent.json','submitted.json','report.json','time-boundary.json','stage-boundary.json',
+                 'candidate-upgrade.json','candidate-policy.inherited.json']:
         if (parent/name).exists():files[name]=file_fingerprint(parent/name)['sha256']
     for pattern in ['request-*.json','response-*.json','http-*.json']:
         for path in parent.glob(pattern):files[path.name]=file_fingerprint(path)['sha256']
@@ -150,6 +169,8 @@ class ProductionRunner:
 
     def evaluate(self,directory,*,provisional=False,resume_token=None,rules_version=None,reuse_from=()):
         directory=Path(directory).resolve();control=directory/'production-state.json'
+        if (directory/'candidate-policy.json').exists():
+            raise Incomplete('隔离候选不能接入生产执行器')
         # 所有入口共享同一锁。恢复检查、生成及正式封装在锁内完成。
         with local_lock(self.model_slot) as slot:
             from .empty_source import NOTE as EMPTY_NOTE, prepare as prepare_empty, verify as verify_empty

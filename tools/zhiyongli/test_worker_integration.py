@@ -49,7 +49,7 @@ class WorkerIntegrationTests(unittest.TestCase):
                 db.execute('CREATE TABLE audit_whitelist_users(user_id bigint)')
                 db.execute('''CREATE TABLE llm_audit_logs(id bigint,updated_at timestamptz,user_id bigint,api_key_id bigint,session_id text,
                     request_id text,request_count bigint,platform text,endpoint text,method text,model text,status_code int,
-                    request_body text,response_body text,request_truncated boolean,response_truncated boolean,created_at timestamptz)''')
+                    request_body text,response_body text,request_truncated boolean,response_truncated boolean,created_at timestamptz,user_agent text)''')
                 root = Path(__file__).resolve().parents[2]
                 for name in ('241_zhiyongli_reports.sql','245_zhiyongli_jobs.sql','246_zhiyongli_workday_scope.sql','249_zhiyongli_day_rechecks.sql'):
                     db.execute((root/'backend/migrations'/name).read_text())

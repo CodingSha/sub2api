@@ -30,7 +30,7 @@ class StateRestoreTests(unittest.TestCase):
         pending=state/'unfinished/original.receipt.json'
         interrupted=JobClient(self.config,state/'unfinished',100,100,flow)
         payload=dict(input='合成待核原请求')
-        request=digest(dict(endpoint=self.config.responses_url,payload=payload))
+        request=digest(dict(endpoint=self.config.responses_url,payload=interrupted.request_payload(payload)))
         interrupted.budget.reserve(pending,request)
         atomic(pending,dict(status='requesting',request_sha256=request))
         with flow.connect() as db:

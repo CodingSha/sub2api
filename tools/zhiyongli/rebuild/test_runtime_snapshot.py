@@ -158,6 +158,7 @@ class RuntimeSnapshotTests(unittest.TestCase):
         save(config, dict(model='deepseek-v4.1-flash-local', base_url='https://ai.apsatcom.com'))
         result = subprocess.run(['node', str(SOURCE/'pi_probe.mjs'), '--runtime', str(self.root/'missing-runtime'),
             '--model-config', str(config), '--output', str(self.directory), '--contract', str(contract)],
+            env=dict(os.environ, PYTHONPATH='', ZHIYONGLI_REBUILD_PYTHON=sys.executable),
             capture_output=True, text=True, timeout=30)
         self.assertNotEqual(result.returncode, 0)
         state = json.loads((self.directory/'run-state.json').read_text())
