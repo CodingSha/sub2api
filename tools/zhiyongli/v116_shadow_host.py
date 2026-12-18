@@ -17,7 +17,7 @@ from tools.zhiyongli.rebuild.inventory import save
 from tools.zhiyongli.rebuild.replay_scheduler import local_lock
 from tools.zhiyongli.rebuild.execution_window import allowed_at
 from tools.zhiyongli.rebuild.preparation_cadence import due_round
-from tools.zhiyongli.rebuild.worktime import TZ, VERSION as WORKTIME_VERSION
+from tools.zhiyongli.rebuild.worktime import TZ, VERSION as WORKTIME_VERSION, ready_at
 from tools.zhiyongli.v116_shadow_cohort import prior_jobs
 
 
@@ -78,15 +78,24 @@ def check_observation(ticket, queue_bytes, row, observation, now):
     local = now.astimezone(TZ)
     week = local.date() - timedelta(days=local.weekday())
     end = week + timedelta(days=7)
-    required = due_round('week', week, end, local, worktime=True)
-    # 不让跨 23 点的旧观察或仅首轮已完成的快照替代当轮准入。
-    if not required or due_round('week', week, end, observed.astimezone(TZ), worktime=True) != required:
-        raise ValueError('生产观察未覆盖当前准备轮次')
-    completed = observation.get(f'round{required}_completed')
+    ready = ready_at(week, end)
+    sampled = observed.astimezone(TZ)
+    if ready is None:
+        raise ValueError('生产本周无可核对的正式交付范围')
+    if local >= ready:
+        # 最后工作日23点后不再排准备轮；必须实查正式周评与发布人数。
+        if sampled < ready:
+            raise ValueError('封口前的观察不能证明正式周评完成')
+        completed = [observation.get('formal_week_completed'), observation.get('formal_week_published')]
+    else:
+        required = due_round('week', week, end, local, worktime=True)
+        if not required or due_round('week', week, end, sampled, worktime=True) != required:
+            raise ValueError('生产观察未覆盖当前准备轮次')
+        completed = [observation.get(f'round{required}_completed')]
     if (observation.get('week_start') != week.isoformat()
             or observation.get('scope_version') != WORKTIME_VERSION
             or observation.get('worker_healthy') is not True or observation.get('schedule') != 'ready'
-            or type(total) is not int or total <= 0 or type(completed) is not int or completed != total
+            or type(total) is not int or total <= 0 or any(type(n) is not int or n != total for n in completed)
             or any(type(observation.get(key)) is not int or observation[key] != 0
                    for key in ('pending_preparations', 'running_jobs', 'queued_jobs', 'retryable_jobs', 'active_model_requests'))):
         raise ValueError('生产尚未完成或缺少无竞争证明')
