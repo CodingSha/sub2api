@@ -9,7 +9,7 @@ import sys
 from . import reviewed_formal as formal
 from .capacity_v116 import go_verified_proof
 from .release_gate_v116 import file_sha256, REQUIRED_C_OPERATIONS
-from .v116_shadow_host import DEFAULT_LIMA, DEFAULT_ROOT, DOCKER, IMAGE as PI_IMAGE
+from .v116_shadow_host import DEFAULT_LIMA, DEFAULT_ROOT, DOCKER, IMAGE as PI_IMAGE, legacy_source_mount
 
 TEST = 'TestReviewedPythonZeroImportsAndRecoversInIsolatedPostgres'
 IMAGE = 'sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58'
@@ -76,6 +76,9 @@ def scheduled_empty(job, queue_path, frozen, out, repo, env, image):
                '-e', 'ZHIYONGLI_PROCESS_CALENDAR=/app/backend/internal/zhiyongli/process-calendar.json']
     for path, mode in mounts:
         command.extend(['--mount', f'type=bind,src={path},dst={path}'+(',readonly' if mode=='readonly' else '')])
+    # 冻结清单仍保留迁移前的时间线身份，只挂只读别名，不改来源或预算。
+    frozen = Path(frozen)
+    command.extend(legacy_source_mount(root, frozen, formal.load(frozen/'manifest.json')))
     command.extend([image, '-B', '/app/tools/zhiyongli/worker.py', '--v116-shadow', '--queue', str(queue_path),
                     '--scheduled-job', str(out/'scheduled-job.json'), '--frozen', str(frozen), '--output', str(work/'run')])
     with (out/'worker.log').open('x') as log:
