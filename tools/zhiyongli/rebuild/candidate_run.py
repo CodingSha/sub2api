@@ -21,6 +21,16 @@ from .task_index import build as build_index
 from .timeline import digest
 
 
+def recoverable_output_limit(directory, state, ledger):
+    """输出已收口且没有半截工具调用时，允许换同版上下文继续。"""
+    return (state.get('state') == 'output_limit'
+            and state.get('stop_cause') == 'output_limit'
+            and not state.get('pending_request')
+            and not state.get('business_submitted')
+            and not (Path(directory) / 'submitted.json').exists()
+            and recoverable_known_failures(directory, ledger))
+
+
 def launch(directory, contract, runtime, model_config, slot, *, source=None):
     source = Path(source or Path(__file__).resolve().parent)
     command = [shutil.which('node') or 'node', str(source/'pi_probe.mjs'), '--runtime', str(runtime),
@@ -68,7 +78,8 @@ def phase(directory, contract, runtime, model_config, slot, *, source=None):
             state_path=current/'run-state.json'
             state=protocol.load(state_path) if state_path.exists() else {}
             if state.get('state') not in {'context_budget_exhausted','time_budget_exhausted','stage_checkpoint'}:
-                raise
+                if state.get('state') != 'output_limit' or not recoverable_output_limit(current, state, audit(current, persist=False)):
+                    raise
             if state['state']=='stage_checkpoint':
                 from .execution import stage_boundary
                 stage_boundary(current,state)
@@ -76,7 +87,7 @@ def phase(directory, contract, runtime, model_config, slot, *, source=None):
                 from .execution import time_boundary
                 time_boundary(current,state)
             ledger=audit(current,persist=False)
-            if (ledger['unknown_requests'] or ledger['known_failures'] or ledger['issues']
+            if (ledger['unknown_requests'] or not recoverable_known_failures(current, ledger) or ledger['issues']
                     or ledger['cumulative_requests']>=100 or ledger['cumulative_requests']<=previous_used):
                 raise
             previous_used=ledger['cumulative_requests']
@@ -87,6 +98,27 @@ def phase(directory, contract, runtime, model_config, slot, *, source=None):
             current=target
             print(json.dumps(dict(phase='stage_rotation' if state['state']=='stage_checkpoint' else 'context_rotation',inherited_requests=ledger['cumulative_requests'])),flush=True)
     raise RuntimeError('候选上下文轮换次数用完，保持技术待完成')
+
+
+def recoverable_known_failures(directory, ledger):
+    """只接受已留证、无半截工具调用的输出截断；其他失败仍禁止自动续跑。"""
+    if ledger['unknown_requests'] or ledger['issues']:
+        return False
+    failures=[row for row in ledger['requests'] if row['status'] in {'output_limit','provider_failure'}]
+    if any(row['status'] != 'output_limit' for row in failures):
+        return not failures
+    proofs=[]
+    for path in Path(directory).glob('output-limit-boundary*.json'):
+        try:
+            proof=protocol.load(path)
+        except (OSError, ValueError, TypeError):
+            return False
+        if proof.get('version') != 'zhiyongli-output-limit-boundary-20261213.1' or proof.get('request_sent') is not True:
+            return False
+        if proof.get('partial_tool_call') is True or proof.get('pending_request') is not None:
+            return False
+        proofs.append(proof)
+    return len(proofs) >= len(failures)
 
 
 def execution_summary(output):
@@ -261,6 +293,41 @@ def recheck(parent, previous_review, output, runtime, model_config):
                      new_requests=ledger['cumulative_requests']-before,production_import_allowed=False,production_touched=False)
         save(output/'acceptance.json',receipt)
         return receipt
+
+
+def continue_review(previous_review, output, runtime, model_config):
+    """续接尚未提交的独立复核检查点；不要求上一轮已有submitted.json。"""
+    previous_review, output, runtime, model_config = [Path(path).resolve()
+        for path in (previous_review, output, runtime, model_config)]
+    validate_output(output, previous_review)
+    protocol.verify(previous_review)
+    state = protocol.load(previous_review/'run-state.json')
+    if state.get('state') not in {'context_budget_exhausted', 'time_budget_exhausted', 'stage_checkpoint'} \
+            or (previous_review/'submitted.json').exists():
+        raise ValueError('只允许续接尚未提交的复核检查点')
+    if state['state'] == 'stage_checkpoint':
+        from .execution import stage_boundary
+        stage_boundary(previous_review, state)
+    elif state['state'] == 'time_budget_exhausted':
+        from .execution import time_boundary
+        time_boundary(previous_review, state)
+    ledger = audit(previous_review, persist=False)
+    if ledger['unknown_requests'] or ledger['known_failures'] or ledger['issues'] or ledger['cumulative_requests'] >= 100:
+        raise ValueError('复核检查点账簿未清楚或预算已耗尽，禁止续发')
+    output.mkdir(parents=True, mode=0o700)
+    with local_lock(output.parent/'candidate-model-slot.lock') as slot:
+        review = output/'review'
+        recover(previous_review, review, 1)
+        review, reviewed = phase(review, 'candidate_review_contract.cjs', runtime, model_config, slot,
+                                 source=previous_review/'implementation/tools/zhiyongli/rebuild')
+        result = protocol.load(review/'submitted.json')
+        receipt = dict(version=protocol.VERSION, state=result['status'], conflicts=result['conflicts'],
+                       previous_cumulative_requests=ledger['cumulative_requests'],
+                       cumulative_requests=reviewed['cumulative_requests'],
+                       review_directory=str(review), review_sha256=digest(result),
+                       production_import_allowed=False, production_touched=False)
+    save(output/'acceptance.json', receipt)
+    return receipt
 
 
 if __name__ == '__main__':

@@ -27,6 +27,7 @@ const dispositions={...array({oneOf:[
 ]}),minItems:1,maxItems:40};
 const pageDispositions={...dispositions};delete pageDispositions.maxItems;
 const tools=[
+ {name:'read_request_contexts',description:'合并多个明确锚点的同请求首屏。event_ids为不同的r编号，cursor从0开始，按next_cursor原列表续页。contexts按record_start至record_end（不含）对应本页records；单请求另有request_next_cursor时用read_task_context按request补读。跨请求仍单独用session。',parameters:{event_ids:{...array(s),minItems:1,maxItems:40,uniqueItems:true},cursor:integer}},
  {name:'read_records',description:'合并补读已经明确的原文窗口，不逐条等待模型往返。windows逐条给event_id/start/max_chars，首次cursor=0；next_cursor非空时原样使用同一windows续读。每条与read_record原文相同，仍按22KB分页，不自动选择来源或判断。windows结果中的continuation_start非空表示该条仍有未交付部分，须按实际需要补读；末页不表示整条记录或任务所有来源均已读。',parameters:{windows:{...array(object({event_id:s,start:integer,max_chars:{type:'integer',minimum:1,maximum:4000,required:true}})),minItems:1,maxItems:40},cursor:integer}},
  {name:'search_record_text',description:'在一条已知冻结记录内定位后续逐字命中；cursor是字符位置，首次0，按next_cursor续读至null。可补查全来源检索只返回首个命中时遗漏的后段，返回命中窗口及有限行首上下文，不能据行首认定型号适用。未命中不证明不存在，不把未读当实际不足；补读能改变判断的内容再保存事实或判据。',parameters:{event_id:s,terms:{...array({...s,minLength:1,maxLength:80}),minItems:1,maxItems:5},cursor:integer}},
  {name:'read_prior_source_windows',description:'可选位置导航：读取既有报告曾引用的当前冻结原文，按22KB与最多两个旧取证分组分页。没有旧事实文字、旧归属、质量判断或分数；旧分组不是当前任务。须依据当前原文重新确认目标、主体、阶段并保存事实，仍完成本轮全部导航及反证。available=false只表示无此位置索引，不代表没有来源。',parameters:{cursor:integer}},
@@ -92,7 +93,7 @@ const emptyQuality=tools.find(tool=>tool.name==='save_quality_item');
 emptyQuality.description='仅在冻结选材后确无所选任务时保存一个子项的空观察；observations必须为空。实际任务统一使用固定子项评分工具，不能用此入口提交判据。';
 emptyQuality.parameters={item_code:{...s,enum:itemCodes},observations:{...array({type:'json'}),maxItems:0}};
 const ops={read_task_claim_source_overview:'claim_source_overview',read_task_claim_sources:'claim_sources',search_record_text:'record_search',read_prior_source_windows:'prior_sources',search_execution_results:'execution_sources',search_task_sources:'task_sources',read_selection_candidates:'candidates',search_all_sources:'all_sources',read_saved_tasks:'saved_tasks',read_saved_task_facts:'saved_task',read_source_batch:'batch',catalog_source_groups:'groups',read_source_group:'group',save_source_page:'save_batch',save_source_dispositions:'dispositions',freeze_evidence_selection:'selection',
- task_overview:'overview',task_catalog:'catalog',read_task_context:'context',read_record:'record',read_records:'records',read_saved_progress:'progress',
+ task_overview:'overview',task_catalog:'catalog',read_task_context:'context',read_request_contexts:'request_contexts',read_record:'record',read_records:'records',read_saved_progress:'progress',
  discard_context:'discard',save_input_attributions:'attributions',save_task_process:'observed_task',withdraw_rejected_facts:'withdraw_facts',
  revise_unscored_fact:'revise_fact',save_task_claim:'task_claim',finish_task_claims:'finish_claims',read_task_claims:'read_claims',save_quality_item:'compact_quality_item',finish_analysis:'quality_finish',...Object.fromEntries(grading.names.map(name=>[name,'named_quality_item']))};
 function scoringInstructions(directory){
@@ -131,6 +132,21 @@ function dispositionLimit(directory){
   return page.scope==='text_navigation_with_selected_occurrences'?Math.max(maximum,(page.navigation_rows||page.groups||[]).length):maximum;
  },40);
 }
+function resumeFacts(directory,saved,taskId,remaining){
+ if(!selectionBatchEnabled(directory))return '';
+ const file=path.join(directory,'candidate-task-claims.json');
+ const claims=fs.existsSync(file)?JSON.parse(fs.readFileSync(file))[taskId]:null;
+ const count=Object.keys(claims?.claims||{}).length;
+ const parts=[count?`本任务已存${count}组核查，${claims.completion?'已收口':'未收口'}；需要恢复时按游标读完read_task_claims。`:'本任务尚无已存核查组，无需读取空组。'];
+ if(remaining.includes('E2')){
+  const cases=saved.items.find(item=>item.item_code==='E1')?.efficiency_cases||[];
+  const current=cases.filter(row=>row.task_id===taskId).map(row=>({id:row.id,workflow_origin:row.workflow_origin,
+   execution_state:row.execution_state,actual_steps:row.steps.filter(step=>!['planned','not_recorded'].includes(step.state)).length,
+   trigger_and_execution:!!(row.trigger_refs.length&&row.execution_refs.length)}));
+  parts.push(`本任务已存E1案例目录=${JSON.stringify(current)}。目录不代替实际原文。`);
+ }
+ return parts.join('')+'上述进度已按当前任务核对，除非另有疑点无需read_saved_progress。';
+}
 function stageInstructions(directory){
  const chosenPath=path.join(directory,'candidate-selection.json');
  if(!fs.existsSync(chosenPath))return fs.existsSync(path.join(directory,'resume-parent.json'))
@@ -152,7 +168,7 @@ function stageInstructions(directory){
  const actual=new Set(saved.items.flatMap(item=>item.quality_score.observations.map(row=>`${row.task_id}/${row.facet_code}`)));
  for(const task of selected){
   const remaining=itemSelection.forTask(chosen,task.task_id).filter(code=>[1,2,3].some(n=>!actual.has(`${task.task_id}/${code}${n}`)));
-  if(remaining.length)return `选材已冻结：禁止重新导航、搜索选材或save_task_process。下一未完成任务为${JSON.stringify(task.task_id)}，剩余子项${remaining.join('/')}全部保留。先read_saved_task_facts(task_id=${JSON.stringify(task.task_id)},cursor=0)，或用read_saved_tasks合并补读接下来两个未完成任务并读完续页；本会话已交付则不重复。再用稳定工具save_task_criteria保存；当前枚举限定同一任务同一维度的未完成项，可在同一响应按枚举顺序分别调用保存两项，也可只保存一项；每项仍独立完整，不跨维度或重复提交，保存后按更新枚举继续。criterion_1/2/3分别是末位1/2/3的完整判断；每个criterion同层填写独立证据字段及行为判断字段，不再嵌套decision，三者均必填。所有子项共用这个入口，不需要其他评分工具；顶层task_id和item_code必填，不填facet_code或items数组；已存判断不重复。完成该任务后才按进度处理下一任务，不预先重读全部任务或task_overview。必要原文仍须在本会话实际交付，不能因省请求跳过证据。`;
+  if(remaining.length)return `选材已冻结：禁止重新导航、搜索选材或save_task_process。下一未完成任务为${JSON.stringify(task.task_id)}，剩余子项${remaining.join('/')}全部保留。${resumeFacts(directory,saved,task.task_id,remaining)}先read_saved_task_facts(task_id=${JSON.stringify(task.task_id)},cursor=0)，或用read_saved_tasks合并补读接下来两个未完成任务并读完续页；本会话已交付则不重复。再用稳定工具save_task_criteria保存；当前枚举限定同一任务同一维度的未完成项，可在同一响应按枚举顺序分别调用保存两项，也可只保存一项；每项仍独立完整，不跨维度或重复提交，保存后按更新枚举继续。criterion_1/2/3分别是末位1/2/3的完整判断；每个criterion同层填写独立证据字段及行为判断字段，不再嵌套decision，三者均必填。所有子项共用这个入口，不需要其他评分工具；顶层task_id和item_code必填，不填facet_code或items数组；已存判断不重复。完成该任务后才按进度处理下一任务，不预先重读全部任务或task_overview。必要原文仍须在本会话实际交付，不能因省请求跳过证据。`;
  }
  return '选材已冻结且所选任务的24判据均已保存：本次只做报告收口，直接finish_analysis，不再task_overview、重读所有任务、修改事实或重评；摘要须与既有事实一致。确需查看概要时只用read_saved_progress；程序发现缺失或未决仍按实际错误处理，不冒充完成。';
 }
@@ -196,6 +212,11 @@ function batchedInstructions(text,directory){
   .replace('有任务统一使用save_task_criteria_batch：顶层task_id指定任务、item_code指定八子项之一；',
    '有任务统一使用save_task_criteria_batch：顶层task_id指定任务，items按当前枚举分别给item_code及三判据；')
   .replace('criterion_1/2/3分别放该子项','每个item内的criterion_1/2/3分别放该子项');
+ // 工具已按阶段开放合交；初始提示和 next_step 不能再回写旧的逐维限制。
+ if(selectionBatchEnabled(directory))return result
+  .replace('E2可直接复用E1已经核过的同任务能力案例，capability_cases留空即可；read_saved_progress的capabilities列出既有应用和实际步骤数。',
+   'E2仅可继承同任务已核且有本人触发和执行依据、workflow_origin非none、至少两步实际承接的E1案例。合交时先列E1再列E2。没有合格案例而要给分，须在E2的capability_cases提交真实案例，不能凭计划补造。')
+  .replace('先用read_task_claims按游标读本任务已存核查与summary','如需恢复已有核查，才用read_task_claims按游标读本任务已存核查与summary');
  if(!grading.bounded(directory))return result;
  return result
   .replace('同一任务的P/M/J可一次合交全部尚未保存的子项，也可分批；',
@@ -226,7 +247,8 @@ module.exports={...base,tools,sourceBoundary:sourceBoundary+requestBoundary+attr
   if(!fs.existsSync(chosen)){
    const pendingPath=path.join(directory,'task-reading-progress.json');
    const pending=fs.existsSync(pendingPath)?JSON.parse(fs.readFileSync(pendingPath)):[];
-   return tools.filter(tool=>(tool.name!=='read_records'||batchedRecordReads(directory))&&!['read_task_claim_source_overview','read_task_claim_sources','save_task_claim','finish_task_claims','read_task_claims','save_quality_item','finish_analysis',...grading.names].includes(tool.name)).map(tool=>{
+   const batchContexts=selectionBatchEnabled(directory);
+   return tools.filter(tool=>(tool.name!=='read_request_contexts'||batchContexts)&&(tool.name!=='read_records'||batchedRecordReads(directory))&&!['read_task_claim_source_overview','read_task_claim_sources','save_task_claim','finish_task_claims','read_task_claims','save_quality_item','finish_analysis',...grading.names].includes(tool.name)).map(tool=>{
     if(tool.name==='freeze_evidence_selection'&&itemSelection.enabled(JSON.parse(fs.readFileSync(path.join(directory,'candidate-policy.json'))).version)){
      const copy=JSON.parse(JSON.stringify(tool));
      copy.parameters.counter_checks.items.properties.task_ids={...array(s),description:'本子项实际采用的已选任务编号，按行为、阶段、实质差异和反例选择并在reason说明；有已选任务时每个子项至少一项，每个已选任务至少用于一个子项。不按主题差异或任务数量机械复制全部任务，不因预算排除必要差异。'};
@@ -272,6 +294,11 @@ module.exports={...base,tools,sourceBoundary:sourceBoundary+requestBoundary+attr
     if(grading.bounded(directory))scoped.description=grading.stageBatch(directory)
      ? '可一次合交当前任务枚举内尚未保存的全部P/M/J子项，也可分批；E阶段另交，不跨任务或重复已存项。每项仍有三个独立判据及完整证据，逐项核验、整批原子保存；不因合交省略判断。material_need仍仅P22填写；E1仍须先完成关键交付核查。'
      : '只合交当前任务、当前item_code枚举内的子项；P1/P2分开，其余同维度最多两项。先保存本批再处理更新后的枚举，不预先推演全部P/M/J。每项三判据及证据完整、逐项核验、整批原子保存。P22才填写material_need；E评分须先完成关键交付核查。';
+    if(grading.stageBatch(directory)&&codes.includes('E2')){
+     scoped.description='只交当前枚举内的子项，每项三个独立判据，整批校验保存。'+
+      (codes.includes('E1')?'E1先完成关键交付核查。':'')+
+      'E项出分须有本人触发和实际执行引用。E2须有workflow_origin非none且至少两步实际承接的同任务案例（planned/not_recorded不计）；可继承符合条件的已存E1案例，否则在E2的capability_cases提交。证据不足如实保留缺证，不编造步骤。';
+    }
     return require('./candidate_compact_contract.cjs').enabled(directory)
      ? require('./candidate_compact_contract.cjs').grading(scoped,directory,next.task_id):scoped;
    }
@@ -336,7 +363,7 @@ module.exports={...base,tools,sourceBoundary:sourceBoundary+requestBoundary+attr
 };
 const assessmentPrompt=module.exports.promptFor;
 module.exports.promptFor=directory=>module.exports.sourceBoundary
- +(fs.existsSync(path.join(directory,'candidate-selection.json'))?'选材冻结后，对E13准备出分的每个任务，先save_task_claim逐组核对实际产物，再finish_task_claims。每组按可独立核实的数量、版本、机制或可直接观察的文本属性拆parts，实质主张用content_kind=assertion且parts须完整覆盖本组artifact_refs；非断言上下文用context、parts=[]并说明classification_reason，仍须完整保留并独立复核，不能支持目标；有据和无据不能共用整体标签，整体支持由程序聚合。kind=external必须有独立于答复的来源；kind=artifact仅核可直接观察的文本/产物属性，不能用它证明外部事实；execution须真实执行回执。只有来源逻辑上能推出结论才entailed_inference，单数或标签旁数字不自动推出唯一数量，仅可能成立用unresolved。必要部分未知时E13按真实条件保留unknown，不给2/3分；明确反证按已观察不足评价，不自动归责。无分与不适用仍依原机会合同，不为绕过核查改称不适用。恢复用read_task_claims读取既有组，不覆盖旧结论；引用应使用已交付的准确span_id或在记录中唯一的逐字quote，错误会指出具体部分和数组索引，不自行改写引文。\n'
+ +(fs.existsSync(path.join(directory,'candidate-selection.json'))?'选材冻结后，对E13准备出分的每个任务，先save_task_claim逐组核对实际产物，再finish_task_claims。每组按可独立核实的数量、版本、机制或可直接观察的文本属性拆parts，实质主张用content_kind=assertion且parts须完整覆盖本组artifact_refs；非断言上下文用context、parts=[]并说明classification_reason，仍须完整保留并独立复核，不能支持目标；有据和无据不能共用整体标签，整体支持由程序聚合。artifact_refs只能引用AI实际答复或真实产物正文，不能引用本人要求、本人确认、工具调用或内部推理；本人确认不证明外部执行成功，无独立执行回执时保留unresolved。kind=external必须有独立于答复的来源；kind=artifact仅核可直接观察的文本/产物属性，不能用它证明外部事实；execution须真实执行回执。只有来源逻辑上能推出结论才entailed_inference，单数或标签旁数字不自动推出唯一数量，仅可能成立用unresolved。必要部分未知时E13按真实条件保留unknown，不给2/3分；明确反证按已观察不足评价，不自动归责。无分与不适用仍依原机会合同，不为绕过核查改称不适用。恢复用read_task_claims读取既有组，不覆盖旧结论；引用应使用已交付的准确span_id或在记录中唯一的逐字quote，错误会指出具体部分和数组索引，不自行改写引文。\n'
  +'finish_task_claims.coverage按实际问题列出需要确认的内容，required_kind只由真实目标决定，part_refs用{claim_id,part_id}对象指向回答该问题的实际结论，直接复制工具返回的对象，不手写拼接编号。查询外部事实、数量、机制或范围时用external；不得将它换成artifact来核“答案写了什么”，也不能将命题换成“来源未给数量、答案作了推断”。外部部分的assertion应写实际结论本身，再判断来源是否支持它；支持不足可直接unresolved，不用meta描述避开未知。artifact适用于创作、格式、结构等可直接从实际产物核对的属性。未找到对应类型的具体部分时程序保留goal未知；限制说明不替代依据。不把合理推测标为逻辑必然，不因已提醒版本差异就忽略正文结论实际套用的范围。\n' :'')
  +assessmentPrompt(directory);
 
@@ -389,4 +416,14 @@ const submissions=require('./candidate_submission_contract.cjs');
 const originalToolsFor=module.exports.toolsFor,originalPromptFor=module.exports.promptFor;
 module.exports.toolsFor=directory=>require('./candidate_compact_contract.cjs').finalTools(directory,
  submissions.tools(directory,originalToolsFor(directory)));
-module.exports.promptFor=directory=>submissions.prompt(directory,originalPromptFor(directory));
+function selectionBatchEnabled(directory){
+ return JSON.parse(fs.readFileSync(path.join(directory,'candidate-policy.json'))).version==='zhiyongli-evidence-candidate-20261210.116';
+}
+module.exports.promptFor=directory=>{
+ const prompt=submissions.prompt(directory,originalPromptFor(directory));
+ if(!selectionBatchEnabled(directory))return prompt;
+ if(fs.existsSync(path.join(directory,'candidate-selection.json')))return prompt
+  .replace('引用应使用已交付的准确span_id或在记录中唯一的逐字quote','引用对象只用已交付的准确event_id和span_id，不提交quote')
+  .replace('也可逐字填写原句。该选择器','若仅核其中一句，只能逐字取自同一片段，不拼接多段。external的source_refs和support_check.refs不能引用本组任何产物记录；先确认来源、正文和标题已在本会话交付。该选择器');
+ return prompt+'\n同请求首屏有多个明确锚点时优先read_request_contexts合读。归属核清后立即保存本页已核组的来源处置，引用本页N片段或发生位置，不等深评完成。恢复时先看source_screening.saved_attributions（最多40条，attributions_truncated表示未列全），不重交已存归属。仅为未决疑点和必要原文定向补读，归属不等于导航已处置、原文已读或事实成立。初评、复核和裁定共享100次请求，保留反证与未知。';
+};

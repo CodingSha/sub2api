@@ -11,6 +11,40 @@ def enabled(directory):
     return date > '20261210' or date == '20261210' and int(revision) >= 107
 
 
+def request_contexts(directory, evidence, args):
+    """按显式锚点合并请求首屏；页内用记录下标保持每个请求的独立边界。"""
+    fields(args, ('event_ids', 'cursor'))
+    ids, cursor = args['event_ids'], args['cursor']
+    if (not isinstance(ids, list) or not 1 <= len(ids) <= 40
+            or type(cursor) is not int or not 0 <= cursor < len(ids)
+            or any(not isinstance(key, str) or key not in evidence.aliases for key in ids)
+            or len(set(ids)) != len(ids)):
+        raise ValueError('须指定1至40个不同的冻结记录别名及有效锚点游标')
+    for key in ids:
+        if evidence._header(evidence._row(key))['restricted']:
+            raise ValueError('锚点来源受限，整批不交付')
+    result = dict(records=[], contexts=[], next_cursor=None, scope='captured_request_batch',
+                  limitation='各锚点仅交付同请求首屏。record_start含、record_end不含，均为本页下标。'
+                             'request_next_cursor非空用read_task_context按request续读；跨请求用session。'
+                             '关联不证明同一目标、成功或本人认可，未交付内容仍未读。')
+    for index in range(cursor, len(ids)):
+        page = protocol.request_context(evidence, ids[index], 0)
+        records = result['records'] + page['records']
+        info = dict(anchor=ids[index], record_start=len(result['records']), record_end=len(records),
+                    request_next_cursor=page['next_cursor'], same_request_reply=page['same_request_reply'],
+                    same_request_responses=page['same_request_responses'],
+                    total_distinct_context_records=page['total_distinct_context_records'])
+        candidate = dict(result, records=records, contexts=result['contexts']+[info],
+                         next_cursor=index+1 if index+1 < len(ids) else None)
+        measured = candidate_wire.encode(dict(candidate, delivery_context=digest(str(directory.resolve()))))
+        if len(json.dumps(measured, ensure_ascii=False).encode()) > 22000:
+            if not result['contexts']:
+                raise ValueError('单锚点超过合读容量，请用read_task_context单独读取')
+            break
+        result = candidate
+    return protocol.record_read(directory, evidence, 'task_context', args, result)
+
+
 def read(directory, evidence, args):
     if not enabled(directory):
         raise ValueError('旧冻结候选不启用合并原文读取')

@@ -199,6 +199,9 @@ try{
   assert(review.toolsFor(directory).some(tool=>tool.name==='finish_analysis'));
   assert(!review.toolsFor(directory).some(tool=>tool.name==='save_review_findings'));
   const markerFile=path.join(directory,'candidate-policy.json'),legacyMarker=fs.readFileSync(markerFile);
+  fs.writeFileSync(markerFile,JSON.stringify({version:'zhiyongli-evidence-candidate-20261210.116',production_import_allowed:false}));
+  assert(candidate.promptFor(directory).includes('saved_attributions'));
+  fs.writeFileSync(markerFile,legacyMarker);
   fs.writeFileSync(markerFile,JSON.stringify({version:'zhiyongli-evidence-candidate-20261210.102',production_import_allowed:false}));
   reviewFocus='observation:E1:t1:E13';reviewTargets=[reviewFocus];claimPending=true;
   assert(!review.toolsFor(directory).some(tool=>['save_review_findings','save_review_page'].includes(tool.name)));
@@ -410,6 +413,42 @@ try{
   assert.deepEqual(eBatch.parameters.items.items.oneOf.flatMap(row=>row.properties.item_code.enum),['E1','E2']);
   assert.equal(eBatch.parameters.items.maxItems,2);
   assert(eBatch.parameters.items.items.oneOf[0].properties.capability_cases);
+  {
+   const policy=path.join(directory,'candidate-policy.json'),staged=path.join(directory,'task-agent-staged.json');
+   const oldPolicy=fs.readFileSync(policy),oldStaged=fs.readFileSync(staged);
+   fs.writeFileSync(policy,JSON.stringify({version:'zhiyongli-evidence-candidate-20261210.116',production_import_allowed:false}));
+   const analysis={tasks:[{id:'t1',process:[{id:'f1'}]}]};
+   fs.writeFileSync(staged,JSON.stringify({analysis,items:[]}));
+   const intro=candidate.promptFor(directory);
+   const receipt=JSON.parse(candidate.dispatch('read_saved_progress',{},directory));
+   for(const text of [intro,receipt.next_step]){
+    assert.doesNotMatch(text,/P1和P2分别提交|P1\/P2分别提交|不一次生成全部P\/M\/J|capability_cases留空即可/);
+    assert.match(text,/优先一次合交/);
+    assert.match(text,/无需读取空组/);
+   }
+   assert.match(intro,/不能引用本组任何产物记录/);
+   assert.doesNotMatch(intro,/唯一的逐字quote/);
+   const pmj=candidate.toolsFor(directory).find(tool=>tool.name==='save_task_criteria_batch');
+   assert.equal(pmj.parameters.items.maxItems,6);
+   for(const n of [1,2,3]){
+    const fields=pmj.parameters.items.items.properties['criterion_'+n].properties;
+    assert.equal(fields.scope_refs.minItems,1);
+    assert.match(fields.requirements.description,/not_applicable时必须为\[\]/);
+    assert.match(fields.fact_ids.description,/scored_primary_items/);
+   }
+   const efficiency_cases=['t1','t2'].map(task_id=>({id:'case-'+task_id,task_id,workflow_origin:'none',execution_state:'completed',
+    trigger_refs:[{}],execution_refs:[{}],steps:[{state:'completed'},{state:'planned'},{state:'not_recorded'}]}));
+   fs.writeFileSync(staged,JSON.stringify({analysis,items:[...savedItems,{item_code:'E1',efficiency_cases,quality_score:{observations:[1,2,3].map(n=>({task_id:'t1',facet_code:'E1'+n}))}}]}));
+   const ePrompt=candidate.promptFor(directory);
+   assert.match(ePrompt,/case-t1/);assert.doesNotMatch(ePrompt,/case-t2/);
+   assert.match(ePrompt,/"actual_steps":1/);
+   assert.match(ePrompt,/没有合格案例而要给分/);
+   const only=candidate.toolsFor(directory).find(tool=>tool.name==='save_task_criteria_batch');
+   assert.match(only.description,/至少两步实际承接/);
+   assert.match(only.description,/capability_cases/);
+   assert(!only.description.includes('P/M/J'));
+   fs.writeFileSync(policy,oldPolicy);fs.writeFileSync(staged,oldStaged);
+  }
   seen.push('E1','E2');assert.deepEqual(seen,codes);
   const boundedPrompt=candidate.promptFor(directory);
   assert(boundedPrompt.includes('P1和P2分别提交'));

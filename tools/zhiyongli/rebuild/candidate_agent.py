@@ -168,6 +168,20 @@ def dispatch(directory, operation, args):
         return protocol.dispatch(directory, operation, args)
     if (directory/'submitted.json').exists():
         raise ValueError('候选已冻结；修订与复核须另建目录')
+    if operation == 'request_contexts':
+        from .candidate_record_batch import request_contexts
+        if not protocol.page_scoped_review(directory) or any((directory/name).exists() for name in (
+                'candidate-selection.json', 'candidate-review-input.json', 'candidate-resolution-input.json')):
+            raise ValueError('合并请求上下文仅供 v116 初评选材')
+        evidence = Evidence(directory)
+        try:
+            result = request_contexts(directory, evidence, args)
+            pending_path = directory/'task-reading-progress.json'
+            pending = protocol.load(pending_path) if pending_path.exists() else []
+            save(pending_path, list(dict.fromkeys(pending+[row['anchor'] for row in result['contexts']])))
+            return result
+        finally:
+            evidence.close()
     if operation == 'record_search':
         from .candidate_record_search import dispatch as search_record
         evidence = Evidence(directory)
@@ -319,6 +333,8 @@ def dispatch(directory, operation, args):
             raise ValueError('选材已冻结，事实修订须另建候选')
         # 沿用原文、主体、阶段、暴露回执校验；预算封口不能绕过选材门槛。
         result = quality_agent.dispatch(directory, operation, args)
+        if operation == 'attributions' and protocol.page_scoped_review(directory):
+            result['next'] = '归属已保存，不重交。先用save_source_dispositions保存已核导航组，再深入任务；归属不替代处置。未核清的来源定向补读，冻结前须处理全部未决项。'
         if operation in {'overview','progress'}:
             name = 'task-'+operation+'-'+digest(args)+'.json'
             if operation == 'overview':
@@ -345,6 +361,13 @@ def dispatch(directory, operation, args):
                         next_undisposed_cursor=protocol.navigation_resume_cursor(directory,evidence))
                     selected_path=directory/'candidate-selection.json'
                     selected=protocol.load(selected_path) if selected_path.exists() else None
+                    if selected is None and protocol.page_scoped_review(directory):
+                        attrs = task_agent.state(directory,evidence)['analysis']['input_attributions']
+                        result['source_screening'].update(
+                            saved_attribution_count=len(attrs),
+                            saved_attributions={evidence.reverse.get(row['event_id'],row['event_id']):row['kind']
+                                                for row in attrs[:40]},
+                            attributions_truncated=len(attrs)>40)
                     if selected is not None:
                         result['assessment_progress']=protocol.assessment_progress(selected,task_agent.state(directory,evidence))
                         result['remaining']=[code for code in quality_agent.ITEM_CODES if code in result['assessment_progress']['missing_by_item']]

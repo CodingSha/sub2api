@@ -27,6 +27,7 @@ for (const field of ['runtime', 'model-config', 'output']) {
   if (!options[field] || !path.isAbsolute(options[field])) throw new Error(`缺少绝对路径：${field}`);
 }
 const root = options.output;
+if (process.env.V116_DAY_QUEUE_SHA256) throw Error('隔离白天许可已收回');
 const initialLoadout=loadout(contract,root);
 const businessTools=initialLoadout.active;
 const registeredTools=initialLoadout.registered;
@@ -121,7 +122,8 @@ try {
     onPayload: payload => {
       if(options['enforce-window']==='true'){
         const now=new Date(Date.now()+8*3600000),day=now.getUTCDay(),hour=now.getUTCHours();
-        if((day!==0&&day!==6&&hour>=9&&hour<23&&!bootstrapWindow.allowed(options['state-root'],root))||['pause-new-requests','control/stopping'].some(name=>fs.existsSync(path.join(options['state-root'],name)))){
+        const denied = day!==0&&day!==6&&hour>=9&&hour<23&&!bootstrapWindow.allowed(options['state-root'],root);
+        if(denied||['pause-new-requests','control/stopping'].some(name=>fs.existsSync(path.join(options['state-root'],name)))){
           state.stop_cause='window_paused';throw new Error('当前停止发送新请求，已有检查点保留');
         }
       }
@@ -244,6 +246,21 @@ try {
       state.assistant_end_reason = event.message.stopReason;
       state.usage ||= { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 };
       for (const field of Object.keys(state.usage)) state.usage[field] += event.message.usage?.[field] || 0;
+      if (event.message.stopReason === 'length') {
+        // 输出截断只有在没有半截工具调用时才允许进入下一条同版上下文；原始响应仍完整留证。
+        const blocks = Array.isArray(event.message.content) ? event.message.content : [];
+        const partialToolCall = blocks.some(block => ['toolCall', 'tool_call', 'tool_use'].includes(block?.type));
+        save('output-limit-boundary.json', {
+          version: 'zhiyongli-output-limit-boundary-20261213.1',
+          request_number: state.requests,
+          response_id: event.message.responseId || null,
+          request_sent: true,
+          pending_request: state.pending_request,
+          partial_tool_call: partialToolCall,
+          response_sha256: createHash('sha256').update(JSON.stringify(event.message)).digest('hex'),
+        });
+        state.output_limit_recoverable = !partialToolCall && !state.pending_request;
+      }
     }
     if (event.type === 'tool_execution_end' && event.toolName === 'finish_analysis' && !event.isError
         && fs.existsSync(path.join(root, 'submitted.json'))) state.business_submitted = true;

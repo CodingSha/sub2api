@@ -42,11 +42,18 @@ function grading(tool,directory,task){
  const result=clone(tool),branches=result.parameters.items.items.oneOf;
  const codes=branches.flatMap(branch=>branch.properties.item_code.enum);
  const p=clone(branches[0].properties);
+ const v116=JSON.parse(fs.readFileSync(path.join(directory,'candidate-policy.json'))).version==='zhiyongli-evidence-candidate-20261210.116';
  p.item_code.enum=codes;
  for(const n of [1,2,3]){
   const candidates=branches.map(branch=>branch.properties['criterion_'+n].oneOf[0]);
   const original=candidates.find(row=>row.properties.material_need)||candidates[0];
   p['criterion_'+n]=decision(original,n===2&&codes.includes('P2'));
+  if(v116){
+   const fields=p['criterion_'+n].properties;
+   fields.scope_refs.minItems=1;
+   fields.requirements.description='not_applicable时必须为[]，仍须用scope_refs证明当前确无需要；applicable且observed须核唯一完整@core。';
+   fields.fact_ids.description='有分判断只用fact_usage_catalogue.scored_primary_items含本子项的事实；其他背景放context_fact_ids，不借AI行为冒充本人。';
+  }
  }
  if(!codes.some(code=>code.startsWith('E')))delete p.capability_cases;
  result.parameters.items.items={type:'object',additionalProperties:false,properties:p};

@@ -74,7 +74,18 @@ def _validate(value, evidence, proofs=None, *, partial=False):
             errors.append(label+'：本人行为的判断须有已读文本，不能只用元数据观察')
 
     inputs = {key for key, row in headers.items() if row['requires_input_attribution']}
-    array(value['input_attributions'],len(inputs) if source_bound_attributions(evidence) else 100)
+    # 分段校验只缩小本次实际引用的来源集合，不能把这部分集合的数量当成
+    # 整个累计归属上限；否则已有大批归属在追加一条时会先触发容量错误，
+    # 把真正的“不是候选输入”或引用错误遮住。
+    if source_bound_attributions(evidence):
+        candidate_inputs = {
+            key for key in evidence.aliases
+            if evidence._header(evidence._row(key))['requires_input_attribution']
+        }
+        input_limit = max(len(candidate_inputs), len(value['input_attributions'])) if partial else len(candidate_inputs)
+    else:
+        input_limit = 100
+    array(value['input_attributions'], input_limit)
     attributed = {}
     for item in value['input_attributions']:
         fields(item, ('event_id','kind','reason','refs'))

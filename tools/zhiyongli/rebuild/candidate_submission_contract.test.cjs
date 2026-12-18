@@ -9,6 +9,12 @@ function rawQuotes(value){
  return (value.properties?.event_id&&value.properties.quote?1:0)+Object.values(value).reduce((n,v)=>n+rawQuotes(v),0);
 }
 try{
+ version(116);
+ const contexts=candidate.toolsFor(directory).find(tool=>tool.name==='read_request_contexts');
+ assert.equal(contexts.parameters.event_ids.maxItems,40);
+ assert(!production.tools.some(tool=>tool.name==='read_request_contexts'));
+ assert(!require('./candidate_review_contract.cjs').tools.some(tool=>tool.name==='read_request_contexts'));
+ version(115);assert(!candidate.toolsFor(directory).some(tool=>tool.name==='read_request_contexts'));
  version(108);const old=candidate.toolsFor(directory);const before=JSON.stringify(old),formal=JSON.stringify(production.tools);
  assert(rawQuotes(old)>0);
  assert(old.find(t=>t.name==='save_task_process').parameters.task.properties.process.items.properties.person_stage);

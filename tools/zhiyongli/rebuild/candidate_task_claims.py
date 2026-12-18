@@ -321,10 +321,24 @@ def normalize(evidence,task,claim,*,analysis=None):
     artifacts=reference_windows(evidence,claim['artifact_refs'],'artifact_refs',task_events,maximum=12 if derived else 3)
     if not artifacts:raise ValueError('断言组须定位实际答复或产物')
     artifact_events={evidence.aliases[w['event_id']] for w in artifacts}
+    invalid_artifacts=[]
     for event in artifact_events:
         row=evidence._row(event);header=evidence._header(row)
-        if header['requires_input_attribution'] or row['kind']=='reasoning' or row['kind']=='tool_call' and not constructed or revision_required(evidence,78) and row['protocol_role']=='user':
-            raise ValueError('本人要求、工具调用及内部推理不能代替实际答复或产物；claim.artifact_refs只定位被核查的答复/产物，不用该字段核输入角色或引用证明资料')
+        if (header['requires_input_attribution'] or row['kind']=='reasoning'
+                or row['kind']=='tool_call' and not constructed
+                or revision_required(evidence,78) and row['protocol_role']=='user'):
+            invalid_artifacts.append(dict(
+                event_id=evidence.reverse.get(event,event),
+                protocol_role=row['protocol_role'],
+                kind=row['kind'],
+                side=row['side'],
+                requires_input_attribution=bool(header['requires_input_attribution'])))
+    if invalid_artifacts:
+        raise ValueError('artifact_refs含不能作为实际答复或产物的引用='
+                         +json.dumps(invalid_artifacts,ensure_ascii=False,sort_keys=True)
+                         +'；本人要求、本人确认、工具调用及内部推理不能代替实际答复或产物。'
+                         +'artifact_refs只定位被核查的AI答复/真实产物；本人确认不能证明外部执行成功，'
+                         +'无独立执行回执时把该部分改为unresolved，不要把同一引用移入artifact_refs以消除报错')
     required=reference_windows(evidence,task['goal_refs'],'task.goal_refs')
     for event in artifact_events:
         row=evidence._row(event)

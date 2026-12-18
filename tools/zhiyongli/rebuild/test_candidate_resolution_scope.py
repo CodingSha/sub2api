@@ -39,6 +39,26 @@ class ResolutionScopeTests(unittest.TestCase):
         for changed in [missing,extra,hidden]:
             with self.assertRaises(ValueError):resolution.target_scope(report,changed,saved)
 
+    def test_focused_review_requires_all_claims_but_only_adjudicates_disagreements(self):
+        report,review,saved,_=self.fixture()
+        saved['analysis']=dict(tasks=[dict(id='t1')])
+        saved['claim_support']=dict(t1=dict(claims=dict(c1={},c2={})))
+        review['claim_support']=dict(t1=dict(claims=dict(independent={})))
+        supported=[dict(target_id='claim:t1:'+key,verdict='supported',comparison_status='not_applicable')
+                   for key in ('c1','c2')]
+        base=review['findings']
+        review['findings']=base+supported
+        self.assertEqual(set(resolution.target_scope(report,review,saved)),set(review['conflicts']))
+        uncertain=dict(supported[1],verdict='uncertain')
+        for rows in ([],supported[:1],supported+supported[:1],supported+[dict(uncertain,target_id='claim:t1:c3')],
+                     [supported[0],uncertain],[supported[0],dict(supported[1],comparison_status='disagreed')]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                resolution.target_scope(report,dict(review,findings=base+rows),saved)
+        review['conflicts'].append('claim:t1:c2')
+        with self.assertRaises(ValueError):resolution.target_scope(report,review,saved)
+        review['findings']=base+[supported[0],uncertain]
+        self.assertEqual(set(resolution.target_scope(report,review,saved)),set(review['conflicts']))
+
     def test_legacy_full_dimension_still_requires_real_complete_second_opinions(self):
         _,review,saved,observations=self.fixture()
         legacy=dict(review,findings=[dict(target_id=key) for key in observations])
@@ -66,6 +86,7 @@ class ResolutionScopeEntryTests(unittest.TestCase):
         f=fixtures.ResolutionTests();f.setUp();self.addCleanup(f.doCleanups)
         p=resolution.protocol
         saved=p.load(f.parent/'task-agent-staged.json')
+        saved['claim_support']=p.load(f.parent/'candidate-task-claims.json')
         for item in saved['items']:
             if item['item_code'][0]!='P':continue
             template=item['quality_score']['observations'][0]
@@ -82,6 +103,7 @@ class ResolutionScopeEntryTests(unittest.TestCase):
             code=key.split(':')[-1]
             row.update(decision=f.f.decision(code,f.f.reference),independent_state='scored',independent_level=3)
         key='observation:P2:t1:P22';findings[key].update(decision=f.f.decision('P22',f.f.reference,level=2),independent_level=2)
+        findings['claim:t1:fixture']=dict(target_id='claim:t1:fixture',verdict='supported',comparison_status='not_applicable')
         save(f.review/'candidate-review-staged.json',findings)
         review=p.load(f.review/'submitted.json');review.update(report_sha256=report['sha256'],conflicts=[key],
             findings=list(findings.values()),review_scope=deepcopy(report['review_sampling']))

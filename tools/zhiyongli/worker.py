@@ -13,6 +13,15 @@ from concurrent.futures import ThreadPoolExecutor,wait,FIRST_EXCEPTION
 from datetime import datetime,timedelta,timezone
 import fcntl
 import json
+import sys
+
+# 隔离影子入口在加载正式库与导入客户端之前分流，不能回落到正式任务。
+if __name__ == '__main__' and sys.argv[1:2] == ['--v116-shadow']:
+    from v116_shadow_entry import main as run_shadow
+    del sys.argv[1]
+    run_shadow()
+    raise SystemExit(0)
+
 import jsonschema
 import os
 from pathlib import Path

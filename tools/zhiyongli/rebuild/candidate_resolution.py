@@ -27,6 +27,11 @@ def observation_id(row):
     return 'observation:'+row['facet_code'][:2]+':'+row['task_id']+':'+row['facet_code']
 
 
+def claim_ids(saved):
+    return {f'claim:{task_id}:{claim_id}' for task_id,row in saved.get('claim_support',{}).items()
+            for claim_id in row['claims']}
+
+
 def claim_id_parts(key):
     prefix, task_id, claim_id = key.split(':', 2)
     if prefix != 'claim' or not task_id or not claim_id:
@@ -94,9 +99,13 @@ def target_scope(report, review, saved):
             raise ValueError('风险复核范围与全部原始判据或复核声明不一致')
         actual={key for key in findings if key.startswith('observation:')}
         actual_claims={key for key in findings if key.startswith('claim:')}
+        # 风险抽样仅筛选判据；已获支持的断言仍须完整复核，但不进入裁定。
         if (len(findings)!=len(review['findings']) or actual!=set(expected['selected_target_ids'])
-                or actual_claims != claim_conflicts):
-            raise ValueError('风险复核判据缺失、重复或超出固定选择范围')
+                or actual_claims != claim_ids(saved)):
+            raise ValueError('风险复核判据或断言缺失、重复或超出固定选择范围')
+        if (any(findings[key].get('comparison_status')!='not_applicable' for key in actual_claims)
+                or {key for key in actual_claims if findings[key]['verdict']!='supported'} != claim_conflicts):
+            raise ValueError('断言分歧清单与实际复核不一致')
         disagreements={key for key in actual if findings[key]['verdict']!='supported'
             or (findings[key]['independent_state'],findings[key]['independent_level'])
                 !=(observations[key]['state'],observations[key]['level'])}
@@ -132,8 +141,7 @@ def prepare(parent, reviewed, directory, *, program_fixture=False):
     observation_conflicts={key for key in conflicts if key.startswith('observation:')}
     claim_conflicts={key for key in conflicts if key.startswith('claim:')}
     known_observations={observation_id(row) for item in saved['items'] for row in item['quality_score']['observations']}
-    known_claims={f'claim:{task_id}:{claim_id}' for task_id,row in saved.get('claim_support',{}).items()
-                  for claim_id in row.get('claims',{})}
+    known_claims=claim_ids(saved)
     if (not conflicts
             or any(key not in known_observations for key in observation_conflicts)
             or any(key not in known_claims for key in claim_conflicts)

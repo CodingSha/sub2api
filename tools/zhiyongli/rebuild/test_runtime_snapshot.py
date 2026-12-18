@@ -57,6 +57,27 @@ class RuntimeSnapshotTests(unittest.TestCase):
         manifest = json.loads((self.directory/'implementation-manifest.json').read_text())
         self.assertIn('../plan/runtime.py', manifest['files'])
 
+    def test_rotated_probe_rejects_retired_daytime_permit(self):
+        self.node('contract.prepare(directory);')
+        frozen = self.directory/'implementation/tools/zhiyongli/rebuild'
+        manifest = json.loads((self.directory/'implementation-manifest.json').read_text())
+        self.assertNotIn('v116_daytime.cjs', manifest['files'])
+        # 故意不给模型配置，第二段只能到达配置检查，不能请求模型。
+        missing = self.root/'absent-model.json'
+        command = ['node', str(frozen/'pi_probe.mjs'), '--runtime', str(self.root),
+            '--model-config', str(missing), '--output', str(self.root/'next'), '--enforce-window', 'true',
+            '--state-root', str(self.root)]
+        denied = subprocess.run(command, cwd=self.root, env=dict(os.environ, V116_DAY_QUEUE_SHA256='fixture'),
+            capture_output=True, text=True, timeout=30)
+        self.assertNotEqual(denied.returncode, 0)
+        self.assertIn('隔离白天许可已收回', denied.stderr)
+        result = subprocess.run(command, cwd=self.root, capture_output=True, text=True, timeout=30)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn('ERR_MODULE_NOT_FOUND', result.stderr)
+        self.assertIn('ENOENT', result.stderr)
+        self.assertIn(str(missing), result.stderr)
+        self.assertFalse((self.root/'next/run-state.json').exists())
+
     def test_actual_tool_reading_attribution_task_and_quality_save(self):
         result = self.node('''
             contract.prepare(directory);

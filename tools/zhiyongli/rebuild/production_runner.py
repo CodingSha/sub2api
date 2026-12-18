@@ -128,6 +128,18 @@ def _prepare_recovery(parent, target, attempt, used, native, authorized):
         if (parent/name).exists():files[name]=file_fingerprint(parent/name)['sha256']
     for pattern in ['request-*.json','response-*.json','http-*.json']:
         for path in parent.glob(pattern):files[path.name]=file_fingerprint(path)['sha256']
+    # 输出上限边界可在没有半截工具调用时安全续接；跨上下文保留每一份证明。
+    for path in parent.glob('output-limit-boundary*.json'):
+        destination_name=f'output-limit-boundary-inherited-{attempt}-{path.name}'
+        if len(destination_name) > 200:
+            # 连续上下文轮换会把上一轮文件名嵌套进下一轮；用内容摘要保留可追溯性，
+            # 同时把单文件名限制在 macOS/Linux 的安全范围内。
+            destination_name=f'output-limit-boundary-inherited-{attempt}-{file_fingerprint(path)["sha256"][:24]}.json'
+        destination=target/destination_name
+        # resume-parent.files 描述父目录原件，不能登记目标目录的新文件名；
+        # 下一轮预算校验会按 parent.directory 重新解析这些键。
+        files[path.name]=file_fingerprint(path)['sha256']
+        shutil.copyfile(path,destination)
     abandoned=[n for n,receipt in native.get('request_receipts',{}).items() if receipt['state']=='sent_result_unknown']
     note=dict(directory=str(parent.resolve()),files=files,cumulative_requests=used,resume_count=attempt,
         recovery_policy='bounded_checkpoint_recovery_v1',abandoned_uncommitted_requests=abandoned,
