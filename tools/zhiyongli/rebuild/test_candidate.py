@@ -10,7 +10,7 @@ from . import candidate_protocol as protocol, candidate_agent, candidate_review,
 from .assessment_support import analyze
 from .evidence import Evidence
 from .formal import build as formal
-from .inventory import save
+from .inventory import save, file_fingerprint
 from .production_runner import ProductionRunner, Incomplete
 from .quality_agent import save_item
 from .quality_rule import ITEM_CODES
@@ -1523,7 +1523,35 @@ class CandidateTests(unittest.TestCase):
         self.assertIsNone(report['calculation']['score'])
         self.assertFalse(list(output.rglob('formal-report.json')))
 
+    def freeze_recovery_fixture(self):
+        # 模拟已启动的合成候选；走真实快照摘要和恢复逻辑，不请求模型。
+        root=self.directory/'implementation/tools/zhiyongli'
+        files={}
+        for directory,name in [('rebuild','pi_probe.mjs'),('plan','runtime.py')]:
+            target=root/directory/name
+            target.parent.mkdir(parents=True,exist_ok=True)
+            target.write_bytes((Path(__file__).resolve().parents[1]/directory/name).read_bytes())
+            files[name if directory=='rebuild' else '../plan/'+name]=file_fingerprint(target)['sha256']
+        save(self.directory/'implementation-manifest.json',dict(files=files))
+
+    def test_same_snapshot_recovery_rejects_a_missing_or_changed_implementation(self):
+        from .production_runner import recover
+        self.freeze_recovery_fixture()
+        save(self.directory/'run-state.json',dict(requests=1,request_limit=100))
+        snapshot=self.directory/'implementation/tools/zhiyongli/plan/runtime.py'
+        target=self.root/'snapshot-recovery'
+        original=snapshot.read_bytes()
+        snapshot.unlink()
+        with self.assertRaisesRegex(Incomplete,'冻结实现文件缺失'):
+            recover(self.directory,target,1,preserve_implementation=True)
+        self.assertFalse(target.exists())
+        snapshot.write_bytes(original+b'\n')
+        with self.assertRaisesRegex(Incomplete,'冻结实现摘要不符'):
+            recover(self.directory,target,1,preserve_implementation=True)
+        self.assertFalse(target.exists())
+
     def test_context_rotation_preserves_candidate_progress_and_used_budget(self):
+        self.freeze_recovery_fixture()
         self.freeze()
         save(self.directory/'execution-budget.json',dict(phase='candidate_assessment',max_requests=100))
         calls=[]
@@ -1538,6 +1566,10 @@ class CandidateTests(unittest.TestCase):
                 raise RuntimeError('合成上下文边界')
             inherited=json.loads((directory/'resume-parent.json').read_text())
             self.assertEqual(inherited['cumulative_requests'],1)
+            self.assertEqual((directory/'implementation-manifest.json').read_bytes(),
+                             (self.directory/'implementation-manifest.json').read_bytes())
+            for name in ('implementation/tools/zhiyongli/rebuild/pi_probe.mjs','implementation/tools/zhiyongli/plan/runtime.py'):
+                self.assertEqual(inherited['files'][name],file_fingerprint(directory/name)['sha256'])
             self.assertEqual((directory/'candidate-selection.json').read_bytes(),(self.directory/'candidate-selection.json').read_bytes())
             self.assertEqual((directory/'source-dispositions.json').read_bytes(),(self.directory/'source-dispositions.json').read_bytes())
             return dict(cumulative_requests=2)
@@ -1560,6 +1592,7 @@ class CandidateTests(unittest.TestCase):
 
     def test_large_window_can_cross_four_contexts_without_resetting_budget(self):
         from .candidate_run import execution_summary
+        self.freeze_recovery_fixture()
         save(self.directory/'execution-budget.json',dict(phase='candidate_assessment',max_requests=100))
         calls=[]
         def fake_launch(directory,*args,**kwargs):
@@ -1580,6 +1613,7 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual(execution_summary(self.directory.parent)['cumulative_requests'],5)
 
     def test_context_recovery_without_request_progress_stops(self):
+        self.freeze_recovery_fixture()
         calls=[]
         def fake_launch(directory,*args,**kwargs):
             calls.append(directory)
@@ -1587,7 +1621,7 @@ class CandidateTests(unittest.TestCase):
                 model='deepseek-v4.1-flash-local',requests=0,request_limit=100,producer_pid=2**30))
             raise RuntimeError('没有请求进展')
         with patch('tools.zhiyongli.rebuild.candidate_run.launch',side_effect=fake_launch):
-            with self.assertRaises(RuntimeError):
+            with self.assertRaisesRegex(RuntimeError,'没有请求进展'):
                 phase(self.directory,'candidate_contract.cjs',self.root,self.root/'model',None)
         self.assertEqual(len(calls),2)
 

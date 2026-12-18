@@ -120,6 +120,7 @@ class RuntimeSnapshotTests(unittest.TestCase):
 
     def test_recovery_keeps_policy_progress_and_cumulative_budget(self):
         target = self.recovered()
+        self.assertFalse((target/'implementation-manifest.json').exists())
         original = (self.directory/'execution-policy.json').read_bytes()
         progress = (target/'task-agent-staged.json').read_bytes()
         result = self.node('''

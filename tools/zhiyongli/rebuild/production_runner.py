@@ -45,7 +45,7 @@ def producer_alive(pid, directory):
         r'--output\s+'+re.escape(str(directory.resolve()))+r'(?:\s+--|\s*$)',result.stdout))
 
 
-def recover(parent, target, attempt, *, authorized=False,request_limit=None,contract_repair=None):
+def recover(parent, target, attempt, *, authorized=False,request_limit=None,contract_repair=None,preserve_implementation=False):
     """仅继承已验证工具检查点；未知的纯生成保留为未采用，不追认成功。"""
     native=read(parent/'run-state.json')
     if not native:raise Incomplete('执行启动状态缺失')
@@ -71,7 +71,7 @@ def recover(parent, target, attempt, *, authorized=False,request_limit=None,cont
     # 完成全部复制后才原子呈现目录；准备中退出不会留下可被误执行的半目录。
     with tempfile.TemporaryDirectory(prefix='.'+target.name+'-preparing-',dir=target.parent) as temporary:
         staged=Path(temporary)
-        note=_prepare_recovery(parent,staged,attempt,used,native,authorized)
+        note=_prepare_recovery(parent,staged,attempt,used,native,authorized,preserve_implementation)
         if limit!=native['request_limit']:
             budget=read(staged/'execution-budget.json')
             if not budget:raise Incomplete('预算准入缺少原始执行合同')
@@ -91,7 +91,7 @@ def recover(parent, target, attempt, *, authorized=False,request_limit=None,cont
     return note
 
 
-def _prepare_recovery(parent, target, attempt, used, native, authorized):
+def _prepare_recovery(parent, target, attempt, used, native, authorized, preserve_implementation):
     content=['manifest.json','quality-rule.json','task-index.json','task-index.sqlite','task-agent-staged.json',
         'task-reading-progress.json','pending-task-facts.json','prior-task-memory.json','execution-budget.json',
         'assessment-pending.json','execution-policy.json','review-plan.json']
@@ -105,19 +105,30 @@ def _prepare_recovery(parent, target, attempt, used, native, authorized):
         source=parent/name
         if source.exists():
             files[name]=file_fingerprint(source)['sha256'];shutil.copyfile(source,target/name)
-    # 候选原生执行的冻结实现必须随恢复链继承；生产目录没有该清单，不改变生产恢复行为。
-    implementation_manifest=parent/'implementation-manifest.json'
-    if implementation_manifest.exists():
-        manifest=read(implementation_manifest)
-        files['implementation-manifest.json']=file_fingerprint(implementation_manifest)['sha256']
-        shutil.copyfile(implementation_manifest,target/'implementation-manifest.json')
-        for relative in manifest.get('files',{}):
-            source=parent/'implementation/tools/zhiyongli/rebuild'/relative
-            if not source.is_file():raise Incomplete('候选冻结实现文件缺失：'+str(relative))
-            destination=target/'implementation/tools/zhiyongli/rebuild'/relative
+    # 只在同版候选续跑时继承可执行快照。PMJE 及有兼容证明的换版仍重新冻结实现。
+    if preserve_implementation:
+        implementation_manifest=parent/'implementation-manifest.json'
+        if not implementation_manifest.is_file():raise Incomplete('候选冻结实现清单缺失')
+        raw_manifest=implementation_manifest.read_bytes()
+        manifest=json.loads(raw_manifest).get('files')
+        if not isinstance(manifest,dict) or not manifest:raise Incomplete('候选冻结实现清单无效')
+        for relative,expected in manifest.items():
+            if not re.fullmatch(r'(?:\.\./plan/)?[\w.-]+\.(?:py|cjs|mjs)',relative):
+                raise Incomplete('候选冻结实现路径超出登记范围')
+            relative_path=Path(relative)
+            directory='plan' if relative.startswith('../plan/') else 'rebuild'
+            location=Path('implementation/tools/zhiyongli')/directory/relative_path.name
+            source=parent/location
+            if source.resolve()!=parent.resolve()/location or not source.is_file():
+                raise Incomplete('候选冻结实现文件缺失或路径不符：'+relative)
+            data=source.read_bytes()
+            if hashlib.sha256(data).hexdigest()!=expected:raise Incomplete('候选冻结实现摘要不符：'+relative)
+            destination=target/location
             destination.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
-            shutil.copyfile(source,destination)
-            files['implementation/tools/zhiyongli/rebuild/'+relative]=file_fingerprint(source)['sha256']
+            destination.write_bytes(data)
+            files[location.as_posix()]=expected
+        (target/'implementation-manifest.json').write_bytes(raw_manifest)
+        files['implementation-manifest.json']=hashlib.sha256(raw_manifest).hexdigest()
     for folder in ['reads','exposures','context-dispositions','fact-withdrawals','pending-item-dispositions','restored-task-facts']:
         for path in (parent/folder).glob('*.json'):
             relative=str(path.relative_to(parent));files[relative]=file_fingerprint(path)['sha256']
@@ -125,7 +136,7 @@ def _prepare_recovery(parent, target, attempt, used, native, authorized):
             shutil.copyfile(path,destination)
     for name in ['run-state.json','implementation-manifest.json','resume-parent.json','submitted.json','report.json','time-boundary.json','stage-boundary.json',
                  'candidate-upgrade.json','candidate-policy.inherited.json']:
-        if (parent/name).exists():files[name]=file_fingerprint(parent/name)['sha256']
+        if name not in files and (parent/name).exists():files[name]=file_fingerprint(parent/name)['sha256']
     for pattern in ['request-*.json','response-*.json','http-*.json']:
         for path in parent.glob(pattern):files[path.name]=file_fingerprint(path)['sha256']
     # 输出上限边界可在没有半截工具调用时安全续接；跨上下文保留每一份证明。

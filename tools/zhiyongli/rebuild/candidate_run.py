@@ -92,7 +92,7 @@ def phase(directory, contract, runtime, model_config, slot, *, source=None):
                 raise
             previous_used=ledger['cumulative_requests']
             target=original.parent/(original.name+'-context-'+str(attempt+2))
-            recover(current,target,attempt+1)
+            recover(current,target,attempt+1,preserve_implementation=True)
             # 恢复仍使用本次首次启动冻结的代码，不能随工作区改动漂移。
             source=original/'implementation/tools/zhiyongli/rebuild'
             current=target
@@ -164,7 +164,7 @@ def continue_case(previous, output, runtime, model_config):
     with local_lock(output.parent/'candidate-model-slot.lock') as slot:
         try:
             original=output/'assessment'
-            recover(previous,original,1)
+            recover(previous,original,1,preserve_implementation=True)
             case,initial=phase(original,'candidate_contract.cjs',runtime,model_config,slot,source=source)
             review=output/'review';prepare_review(case,review)
             save(review/'execution-budget.json',dict(case_id=protocol.load(review/'manifest.json')['case_id'],
@@ -317,7 +317,7 @@ def continue_review(previous_review, output, runtime, model_config):
     output.mkdir(parents=True, mode=0o700)
     with local_lock(output.parent/'candidate-model-slot.lock') as slot:
         review = output/'review'
-        recover(previous_review, review, 1)
+        recover(previous_review, review, 1, preserve_implementation=True)
         review, reviewed = phase(review, 'candidate_review_contract.cjs', runtime, model_config, slot,
                                  source=previous_review/'implementation/tools/zhiyongli/rebuild')
         result = protocol.load(review/'submitted.json')

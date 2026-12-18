@@ -167,7 +167,7 @@ def main():
                 raise ValueError('原请求账簿不满足续接条件')
             with tempfile.TemporaryDirectory(dir=os.environ['TMPDIR']) as tmp:
                 target = Path(tmp)/'assessment'
-                candidate_run.recover(previous,target,1)
+                candidate_run.recover(previous,target,1,preserve_implementation=True)
                 source = previous/'implementation/tools/zhiyongli/rebuild'
                 config = Path(tmp)/'offline.json'
                 save(config,dict(model='deepseek-v4.1-flash-local',base_url='https://ai.apsatcom.com',timeout_seconds=30))

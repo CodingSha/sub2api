@@ -146,7 +146,7 @@ def prepare(parent,target,*,attempt):
     reservation=reservations/(digest(str(parent))+'.json')
     with reservation.open('x')as file:
         json.dump(dict(parent=str(parent),target=str(target),state='preparing',used=proof['cumulative_requests']),file)
-    recover(parent,target,attempt)
+    recover(parent,target,attempt,preserve_implementation=True)
     save(target/'transport-recovery.json',dict(proof,sha256=digest(proof)))
     save(reservation,dict(parent=str(parent),target=str(target),state='prepared',used=proof['cumulative_requests'],proof_sha256=digest(proof)))
     return proof

@@ -15,6 +15,11 @@ class TimeBoundaryTests(unittest.TestCase):
     def setUp(self):
         self.temporary=tempfile.TemporaryDirectory();self.addCleanup(self.temporary.cleanup)
         self.root=Path(self.temporary.name);self.parent=self.root/'parent';self.parent.mkdir()
+        # 模拟探针已冻结同版实现，时限和阶段轮换均遵守真实恢复合同。
+        source=self.parent/'implementation/tools/zhiyongli/rebuild/pi_probe.mjs'
+        source.parent.mkdir(parents=True)
+        source.write_bytes(Path(__file__).with_name(source.name).read_bytes())
+        save(self.parent/'implementation-manifest.json',dict(files={source.name:file_fingerprint(source)['sha256']}))
         save(self.parent/'manifest.json',dict(case_id='synthetic'))
         save(self.parent/'execution-budget.json',dict(case_id='synthetic',phase='candidate_assessment',max_requests=100))
         save(self.parent/'task-agent-staged.json',dict(analysis=dict(tasks=[]),items=[]))
