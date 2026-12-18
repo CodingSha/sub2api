@@ -4,11 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
-	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 )
 
@@ -106,24 +106,70 @@ func auditSessionScope(log *service.LLMAuditLog, sessionID string) string {
 	return fmt.Sprintf("api:%d|user:%d|group:%d|session:%s", apiKeyID, userID, groupID, sessionID)
 }
 
-func (r *auditRepository) List(ctx context.Context, filter service.LLMAuditLogFilter) ([]service.LLMAuditLog, *pagination.PaginationResult, error) {
+func (r *auditRepository) Get(ctx context.Context, id int64) (*service.LLMAuditLog, error) {
+	var item service.LLMAuditLog
+	var userID, apiKeyID, groupID sql.NullInt64
+	row := r.db.QueryRowContext(ctx, `
+SELECT
+    l.id, l.request_id, COALESCE(l.session_id, ''), l.request_count, l.user_id, COALESCE(l.user_email, ''), l.api_key_id, COALESCE(l.api_key_name, ''),
+    l.group_id, COALESCE(l.group_name, ''), COALESCE(l.platform, ''), l.endpoint, l.method, COALESCE(l.model, ''),
+    l.status_code, l.request_body, l.response_body, l.request_truncated,
+    l.response_truncated, l.duration_ms, COALESCE(l.ip_address, ''), COALESCE(l.user_agent, ''), l.created_at, l.updated_at
+FROM llm_audit_logs l
+WHERE l.id = $1`, id)
+	if err := scanAuditLog(row, &item, &userID, &apiKeyID, &groupID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, sql.ErrNoRows
+		}
+		return nil, fmt.Errorf("get audit log: %w", err)
+	}
+	setAuditLogNullableIDs(&item, userID, apiKeyID, groupID)
+	return &item, nil
+}
+
+func (r *auditRepository) Count(ctx context.Context, filter service.LLMAuditLogFilter) (int64, error) {
+	where, args := buildAuditWhere(filter)
+	var total int64
+	err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM llm_audit_logs l WHERE "+strings.Join(where, " AND "), args...).Scan(&total)
+	if err != nil {
+		return 0, fmt.Errorf("count audit logs: %w", err)
+	}
+	return total, nil
+}
+
+func (r *auditRepository) List(ctx context.Context, filter service.LLMAuditLogFilter) ([]service.LLMAuditLog, *service.LLMAuditPagination, error) {
 	where, args := buildAuditWhere(filter)
 	whereSQL := "WHERE " + strings.Join(where, " AND ")
 
-	var total int64
-	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM llm_audit_logs l "+whereSQL, args...).Scan(&total); err != nil {
-		return nil, nil, fmt.Errorf("count audit logs: %w", err)
+	params := filter.Pagination
+	result := &service.LLMAuditPagination{Page: params.Page, PageSize: params.PageSize}
+	limit := params.Limit()
+	if filter.SkipCount {
+		// 多取一条判断是否还有下一页，不等待百万行的精确统计。
+		limit++
+	} else {
+		total, err := r.Count(ctx, filter)
+		if err != nil {
+			return nil, nil, err
+		}
+		page := paginationResultFromTotal(total, params)
+		result.Total, result.Pages = &total, &page.Pages
+		result.HasMore = params.Page < page.Pages
 	}
 
-	params := filter.Pagination
+	bodyColumns := "l.request_body, l.response_body"
+	if filter.SummaryOnly {
+		bodyColumns = "'' AS request_body, '' AS response_body"
+	}
+
 	queryArgs := append([]any{}, args...)
-	queryArgs = append(queryArgs, params.Limit(), params.Offset())
+	queryArgs = append(queryArgs, limit, params.Offset())
 	rows, err := r.db.QueryContext(ctx, `
 SELECT
-    l.id, l.request_id, l.session_id, l.request_count, l.user_id, l.user_email, l.api_key_id, l.api_key_name,
-    l.group_id, l.group_name, l.platform, l.endpoint, l.method, l.model,
-    l.status_code, l.request_body, l.response_body, l.request_truncated,
-    l.response_truncated, l.duration_ms, l.ip_address, l.user_agent, l.created_at, l.updated_at
+    l.id, l.request_id, COALESCE(l.session_id, ''), l.request_count, l.user_id, COALESCE(l.user_email, ''), l.api_key_id, COALESCE(l.api_key_name, ''),
+    l.group_id, COALESCE(l.group_name, ''), COALESCE(l.platform, ''), l.endpoint, l.method, COALESCE(l.model, ''),
+    l.status_code, `+bodyColumns+`, l.request_truncated,
+    l.response_truncated, l.duration_ms, COALESCE(l.ip_address, ''), COALESCE(l.user_agent, ''), l.created_at, l.updated_at
 FROM llm_audit_logs l `+whereSQL+`
 ORDER BY l.updated_at DESC, l.id DESC
 LIMIT $`+fmt.Sprint(len(queryArgs)-1)+` OFFSET $`+fmt.Sprint(len(queryArgs)),
@@ -138,52 +184,68 @@ LIMIT $`+fmt.Sprint(len(queryArgs)-1)+` OFFSET $`+fmt.Sprint(len(queryArgs)),
 	for rows.Next() {
 		var item service.LLMAuditLog
 		var userID, apiKeyID, groupID sql.NullInt64
-		if err := rows.Scan(
-			&item.ID,
-			&item.RequestID,
-			&item.SessionID,
-			&item.RequestCount,
-			&userID,
-			&item.UserEmail,
-			&apiKeyID,
-			&item.APIKeyName,
-			&groupID,
-			&item.GroupName,
-			&item.Platform,
-			&item.Endpoint,
-			&item.Method,
-			&item.Model,
-			&item.StatusCode,
-			&item.RequestBody,
-			&item.ResponseBody,
-			&item.RequestTruncated,
-			&item.ResponseTruncated,
-			&item.DurationMS,
-			&item.IPAddress,
-			&item.UserAgent,
-			&item.CreatedAt,
-			&item.UpdatedAt,
-		); err != nil {
+		if err := scanAuditLog(rows, &item, &userID, &apiKeyID, &groupID); err != nil {
 			return nil, nil, fmt.Errorf("scan audit log: %w", err)
 		}
-		if userID.Valid {
-			v := userID.Int64
-			item.UserID = &v
-		}
-		if apiKeyID.Valid {
-			v := apiKeyID.Int64
-			item.APIKeyID = &v
-		}
-		if groupID.Valid {
-			v := groupID.Int64
-			item.GroupID = &v
-		}
+		setAuditLogNullableIDs(&item, userID, apiKeyID, groupID)
 		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, nil, fmt.Errorf("iterate audit logs: %w", err)
 	}
-	return items, paginationResultFromTotal(total, params), nil
+	if filter.SkipCount && len(items) > params.Limit() {
+		result.HasMore = true
+		items = items[:params.Limit()]
+	}
+	return items, result, nil
+}
+
+type auditRowScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanAuditLog(scanner auditRowScanner, item *service.LLMAuditLog, userID, apiKeyID, groupID *sql.NullInt64) error {
+	return scanner.Scan(
+		&item.ID,
+		&item.RequestID,
+		&item.SessionID,
+		&item.RequestCount,
+		userID,
+		&item.UserEmail,
+		apiKeyID,
+		&item.APIKeyName,
+		groupID,
+		&item.GroupName,
+		&item.Platform,
+		&item.Endpoint,
+		&item.Method,
+		&item.Model,
+		&item.StatusCode,
+		&item.RequestBody,
+		&item.ResponseBody,
+		&item.RequestTruncated,
+		&item.ResponseTruncated,
+		&item.DurationMS,
+		&item.IPAddress,
+		&item.UserAgent,
+		&item.CreatedAt,
+		&item.UpdatedAt,
+	)
+}
+
+func setAuditLogNullableIDs(item *service.LLMAuditLog, userID, apiKeyID, groupID sql.NullInt64) {
+	if userID.Valid {
+		value := userID.Int64
+		item.UserID = &value
+	}
+	if apiKeyID.Valid {
+		value := apiKeyID.Int64
+		item.APIKeyID = &value
+	}
+	if groupID.Valid {
+		value := groupID.Int64
+		item.GroupID = &value
+	}
 }
 
 func (r *auditRepository) ListWhitelist(ctx context.Context) ([]service.AuditWhitelistEntry, error) {

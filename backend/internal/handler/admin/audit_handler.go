@@ -25,6 +25,35 @@ func NewAuditHandler(svc *service.AuditService) *AuditHandler {
 }
 
 func (h *AuditHandler) List(c *gin.Context) {
+	filter, ok := parseAuditFilter(c)
+	if !ok {
+		return
+	}
+	items, pageResult, err := h.service.List(c.Request.Context(), filter)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, gin.H{
+		"items": items, "total": pageResult.Total, "page": pageResult.Page,
+		"page_size": pageResult.PageSize, "pages": pageResult.Pages, "has_more": pageResult.HasMore,
+	})
+}
+
+func (h *AuditHandler) Count(c *gin.Context) {
+	filter, ok := parseAuditFilter(c)
+	if !ok {
+		return
+	}
+	total, err := h.service.Count(c.Request.Context(), filter)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, gin.H{"total": total})
+}
+
+func parseAuditFilter(c *gin.Context) (service.LLMAuditLogFilter, bool) {
 	page, pageSize := response.ParsePagination(c)
 	filter := service.LLMAuditLogFilter{
 		Pagination: pagination.PaginationParams{
@@ -32,16 +61,18 @@ func (h *AuditHandler) List(c *gin.Context) {
 			PageSize:  pageSize,
 			SortOrder: pagination.SortOrderDesc,
 		},
-		Search:   c.Query("search"),
-		Platform: c.Query("platform"),
-		Model:    c.Query("model"),
-		Endpoint: c.Query("endpoint"),
+		Search:      c.Query("search"),
+		Platform:    c.Query("platform"),
+		Model:       c.Query("model"),
+		Endpoint:    c.Query("endpoint"),
+		SummaryOnly: strings.EqualFold(strings.TrimSpace(c.Query("summary_only")), "true"),
+		SkipCount:   strings.EqualFold(strings.TrimSpace(c.Query("skip_count")), "true"),
 	}
 	if raw := strings.TrimSpace(c.Query("from")); raw != "" {
 		t, err := time.Parse(time.RFC3339, raw)
 		if err != nil {
 			response.BadRequest(c, "Invalid from")
-			return
+			return filter, false
 		}
 		filter.From = &t
 	}
@@ -49,16 +80,25 @@ func (h *AuditHandler) List(c *gin.Context) {
 		t, err := time.Parse(time.RFC3339, raw)
 		if err != nil {
 			response.BadRequest(c, "Invalid to")
-			return
+			return filter, false
 		}
 		filter.To = &t
 	}
-	items, pageResult, err := h.service.List(c.Request.Context(), filter)
+	return filter, true
+}
+
+func (h *AuditHandler) Get(c *gin.Context) {
+	id, err := strconv.ParseInt(strings.TrimSpace(c.Param("id")), 10, 64)
+	if err != nil || id <= 0 {
+		response.BadRequest(c, "Invalid audit log ID")
+		return
+	}
+	item, err := h.service.Get(c.Request.Context(), id)
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
-	response.Paginated(c, items, pageResult.Total, pageResult.Page, pageResult.PageSize)
+	response.Success(c, item)
 }
 
 func (h *AuditHandler) ListWhitelist(c *gin.Context) {

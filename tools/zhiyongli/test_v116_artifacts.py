@@ -1,4 +1,5 @@
 import gzip
+import copy
 import hashlib
 import io
 import json
@@ -10,7 +11,8 @@ from unittest.mock import patch
 
 from . import v116_snapshot
 from .release_gate_v116 import digest, verify_release_build
-from .v116_artifacts import image_ids
+from . import v116_artifacts
+from .v116_artifacts import image_ids, production_config, validate_production_config
 
 
 class ReleaseBuildTests(unittest.TestCase):
@@ -71,3 +73,85 @@ class RollbackArchiveTests(unittest.TestCase):
         for parts in (layers[:1], layers[::-1], [b'broken', b'broken'], [layers[0], compressed[:-5]]):
             with self.assertRaises(ValueError):
                 image_ids(archive(parts))
+
+
+class ProductionConfigTests(unittest.TestCase):
+    def baseline(self):
+        return dict(schema_version=1, observed_at='2026-12-18T23:28:22+08:00',
+                    project_directory=v116_artifacts.PRODUCTION_DIRECTORY,
+                    compose_files=[dict(path=p, sha256='a'*64) for p in v116_artifacts.PRODUCTION_COMPOSE],
+                    environment_files=[dict(path=p, sha256='b'*64) for p in v116_artifacts.PRODUCTION_ENV],
+                    application=dict(container_id='c'*64, image=v116_artifacts.APP_IMAGE,
+                                     environment_sha256='d'*64, started_at='2026-12-18T07:45:58Z'),
+                    worker=dict(container_id='e'*64, image=v116_artifacts.OLD_WORKER,
+                                environment_sha256='f'*64, started_at='2026-12-17T04:45:12Z'),
+                    production_touched=False)
+
+    def test_complete_live_configuration_only(self):
+        value = self.baseline()
+        self.assertEqual(validate_production_config(value), value)
+        bad = []
+        for field, replacement in [('project_directory', '/old'), ('production_touched', True),
+                                   ('observed_at', '2026-12-18T23:28:22')]:
+            case = copy.deepcopy(value)
+            case[field] = replacement
+            bad.append(case)
+        for field in ('compose_files', 'environment_files'):
+            case = copy.deepcopy(value)
+            case[field] = case[field][:-1]
+            bad.append(case)
+        for field in ('application', 'worker'):
+            for key, replacement in [('environment_sha256', 'missing'), ('image', 'sha256:'+'0'*64)]:
+                case = copy.deepcopy(value)
+                case[field][key] = replacement
+                bad.append(case)
+        case = copy.deepcopy(value)
+        case['app_env'] = 'runtime-app-0.2.28.env'
+        bad.append(case)
+        for case in bad:
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                validate_production_config(case)
+
+    def test_config_receipt_and_embedded_binding_cannot_drift(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'production.json'
+            value = self.baseline()
+            raw = json.dumps(value).encode()
+            path.write_bytes(raw)
+            d = dict(production_baseline=value, production_baseline_sha256=digest(value),
+                     artifacts=dict(production_baseline=dict(path=str(path), sha256=hashlib.sha256(raw).hexdigest())))
+            self.assertEqual(production_config(d), value)
+            changed = copy.deepcopy(d)
+            changed['production_baseline']['worker']['environment_sha256'] = '0'*64
+            with self.assertRaises(ValueError):
+                production_config(changed)
+            path.write_bytes(raw+b' ')
+            with self.assertRaises(ValueError):
+                production_config(d)
+
+    def test_rollback_preserves_current_application_and_environment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            app = out/'baseline'
+            app.mkdir()
+            (app/'sub2api').write_bytes(b'baseline-0.2.30')
+            old_image = out/'old-worker.tar'
+            old_image.write_bytes(b'original-worker')
+            check = out/'src'/v116_artifacts.ROLLBACK_CHECK
+            check.parent.mkdir(parents=True)
+            check.write_text('# 同版回退边界检查')
+            runtime = out/'runtime.json'
+            baseline = self.baseline()
+            runtime.write_text(json.dumps(dict(production_baseline=baseline)))
+            d = dict(source_commit='a'*40, production_baseline_sha256=digest(baseline),
+                     artifacts=dict(runtime_config=dict(path=str(runtime))))
+            with patch.object(v116_artifacts, 'BASE_APP', app), patch.object(v116_artifacts, 'APP_SHA', hashlib.sha256(b'baseline-0.2.30').hexdigest()), patch.object(v116_artifacts, 'image_ids', return_value={v116_artifacts.OLD_WORKER}), patch.object(v116_artifacts, 'git', return_value='1797600000'):
+                v116_artifacts.rollback(out, d, old_image)
+            with tarfile.open(out/'rollback.tar') as archive:
+                meta = json.load(archive.extractfile('rollback.json'))
+                self.assertEqual(archive.extractfile('sub2api').read(), b'baseline-0.2.30')
+                self.assertEqual(meta['production_baseline'], baseline)
+                self.assertEqual(meta['production_baseline_sha256'], digest(baseline))
+                self.assertNotIn('app_env', meta)
+                self.assertTrue(meta['preserve_database'])
+                self.assertTrue(meta['preserve_checkpoints'])

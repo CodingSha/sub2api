@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"testing"
 
-	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/stretchr/testify/require"
 )
 
@@ -14,8 +13,12 @@ type auditServiceRepoStub struct {
 	loadCalls int
 }
 
-func (r *auditServiceRepoStub) Create(context.Context, *LLMAuditLog) error { return nil }
-func (r *auditServiceRepoStub) List(context.Context, LLMAuditLogFilter) ([]LLMAuditLog, *pagination.PaginationResult, error) {
+func (r *auditServiceRepoStub) Get(context.Context, int64) (*LLMAuditLog, error) { return nil, nil }
+func (r *auditServiceRepoStub) Create(context.Context, *LLMAuditLog) error       { return nil }
+func (r *auditServiceRepoStub) Count(context.Context, LLMAuditLogFilter) (int64, error) {
+	return 0, nil
+}
+func (r *auditServiceRepoStub) List(context.Context, LLMAuditLogFilter) ([]LLMAuditLog, *LLMAuditPagination, error) {
 	return nil, nil, nil
 }
 func (r *auditServiceRepoStub) ListWhitelist(context.Context) ([]AuditWhitelistEntry, error) {

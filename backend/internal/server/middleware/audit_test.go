@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -21,6 +20,7 @@ type auditRepoStub struct {
 	whitelisted map[int64]bool
 }
 
+func (r *auditRepoStub) Get(context.Context, int64) (*service.LLMAuditLog, error) { return nil, nil }
 func (r *auditRepoStub) Create(ctx context.Context, log *service.LLMAuditLog) error {
 	select {
 	case r.items <- log:
@@ -30,7 +30,10 @@ func (r *auditRepoStub) Create(ctx context.Context, log *service.LLMAuditLog) er
 	return nil
 }
 
-func (r *auditRepoStub) List(context.Context, service.LLMAuditLogFilter) ([]service.LLMAuditLog, *pagination.PaginationResult, error) {
+func (r *auditRepoStub) Count(context.Context, service.LLMAuditLogFilter) (int64, error) {
+	return 0, nil
+}
+func (r *auditRepoStub) List(context.Context, service.LLMAuditLogFilter) ([]service.LLMAuditLog, *service.LLMAuditPagination, error) {
 	return nil, nil, nil
 }
 

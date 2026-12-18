@@ -10,6 +10,8 @@ import sys
 import tarfile
 import hashlib
 import uuid
+import re
+from datetime import datetime
 import zlib
 from pathlib import Path
 
@@ -19,11 +21,18 @@ from .v116_integration import IMAGE as POSTGRES
 from .v116_snapshot import OVERLAY, require_release_head
 from .v116_shadow_host import DEFAULT_LIMA, DEFAULT_ROOT as ROOT, DOCKER, IMAGE
 
-BASE_RELEASE = ROOT.parent/'aihub-upgrade-0.2.29-20261216'
-BASE_APP = BASE_RELEASE/'runs/app-0.2.29-20261217-r2'
-BASE_FRONTEND = BASE_RELEASE/'runs/build-source-20261217'
-BASE_COMMIT = '0526571f90f73ab68a433e2fcee094909a835050'
-APP_SHA = 'e28c35dff22fce8441ab2d1a68cda41c866db59eec7d68786fc45b4a78a8db9d'
+BASE_RELEASE = ROOT.parent/'aihub-audit-0.2.30-20261218'
+BASE_APP = BASE_RELEASE/'runs/release-package'
+BASE_FRONTEND = BASE_RELEASE/'sources/app'
+BASE_COMMIT = 'bc86070fd8dc3fe3f5622bd065f2617d11050148'
+APP_SHA = '397c55376356dc5b6fa586978e7fd67546d65680ae0f5a06a1a289ada3c441cb'
+APP_IMAGE = 'sha256:f70ceb163ef3de38a080b06b73e43c36e5d7866cbd674ef5ab25f6705e436760'
+GO_MOD_CACHE = ROOT.parent/'aihub-upgrade-0.2.29-20261216/cache/go-mod'
+PRODUCTION_DIRECTORY = '/data/sub2api/deploy'
+PRODUCTION_COMPOSE = [PRODUCTION_DIRECTORY+'/'+name for name in (
+    'docker-compose.local.yml', 'docker-compose.override.yml',
+    'docker-compose.zhiyongli.yml', 'docker-compose.zhiyongli.host.yml')]
+PRODUCTION_ENV = [PRODUCTION_DIRECTORY+'/.env', '/data/zhiyongli/private/compose.env']
 OLD_WORKER = 'sha256:90abd19e29a9ddad933849429d8ab653893bc5fce1c2322c728c11f68e481cb2'
 REDIS = 'redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe'
 REPO = Path(__file__).resolve().parents[2]
@@ -40,6 +49,38 @@ def git(*args):
 
 def record(d, name, path):
     d['artifacts'][name] = dict(path=str(path), sha256=file_sha256(path))
+
+
+def validate_production_config(value):
+    """只接受实查的完整组合和环境摘要，不使用历史 env 文件名替代现网。"""
+    if (set(value) != {'schema_version', 'observed_at', 'project_directory', 'compose_files',
+                      'environment_files', 'application', 'worker', 'production_touched'}
+            or value['schema_version'] != 1 or value['production_touched'] is not False
+            or value['project_directory'] != PRODUCTION_DIRECTORY
+            or datetime.fromisoformat(value['observed_at']).utcoffset() is None):
+        raise ValueError('缺少明确的只读生产配置基线')
+    for field, expected in [('compose_files', PRODUCTION_COMPOSE), ('environment_files', PRODUCTION_ENV)]:
+        rows = value[field]
+        if ([row['path'] for row in rows] != expected or any(
+                set(row) != {'path', 'sha256'} or not re.fullmatch('[0-9a-f]{64}', row['sha256']) for row in rows)):
+            raise ValueError('生产完整 Compose 或环境文件摘要不符')
+    for field, expected in [('application', APP_IMAGE), ('worker', OLD_WORKER)]:
+        row = value[field]
+        if (set(row) != {'container_id', 'image', 'environment_sha256', 'started_at'} or row['image'] != expected
+                or any(not re.fullmatch('[0-9a-f]{64}', row[key]) for key in ('container_id', 'environment_sha256'))
+                or datetime.fromisoformat(row['started_at'].replace('Z', '+00:00')).utcoffset() is None):
+            raise ValueError('生产容器或环境摘要不符')
+    return value
+
+
+def production_config(d):
+    item = d['artifacts']['production_baseline']
+    if file_sha256(item['path']) != item['sha256']:
+        raise ValueError('生产基线回执已变化')
+    value = validate_production_config(load(item['path']))
+    if value != d['production_baseline'] or digest(value) != d['production_baseline_sha256']:
+        raise ValueError('制品未绑定同一生产配置基线')
+    return value
 
 
 def application(out, d):
@@ -75,7 +116,7 @@ def application(out, d):
     date = git('show','-s','--format=%cI',commit)
     binary = out/'sub2api'
     env = dict(os.environ, GOOS='linux', GOARCH='amd64', CGO_ENABLED='0', GOPROXY='off',
-               GOCACHE=str(ROOT/'cache/go/v116-app-build-20261213-b'), GOMODCACHE=str(BASE_RELEASE/'cache/go-mod'), GOTOOLCHAIN='local')
+               GOCACHE=str(ROOT/'cache/go/v116-app-build-20261213-b'), GOMODCACHE=os.environ.get('GOMODCACHE', str(GO_MOD_CACHE)), GOTOOLCHAIN='local')
     subprocess.run(['go','build','-buildvcs=false','-tags','embed','-trimpath','-ldflags',f'-s -w -X main.Commit={commit} -X main.Date={date}',
                     '-o',str(binary),'./cmd/server'],cwd=backend,env=env,check=True)
     binary.chmod(0o700)
@@ -218,7 +259,8 @@ print(json.dumps({str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdig
     export_image(image,out/'worker.tar')
     record(d,'worker_image_archive',out/'worker.tar')
     save(out/'runtime.json',dict(source_commit=d['source_commit'],worker_image=image,registry=registry,
-         files=expected,reproduced_worker_image_ids=images,app_env='runtime-app-0.2.28.env',worker_env='runtime-publication-20261205.env',
+         files=expected,reproduced_worker_image_ids=images,production_baseline=production_config(d),
+         production_baseline_sha256=d['production_baseline_sha256'],
          registry_path='/app/registry.json',compose_overlay=OVERLAY,compose_overlay_sha256=overlay_sha,
          automatic_activation=False,production_import_allowed=False))
     record(d,'runtime_config',out/'runtime.json')
@@ -280,8 +322,9 @@ def rollback(out, d, old_image):
     check = out/'src'/ROLLBACK_CHECK
     save(out/'rollback.json',dict(source_commit=d['source_commit'],application_sha256=APP_SHA,
          schedule_check_sha256=file_sha256(check),require_schedule_check=True,
-         worker_id=OLD_WORKER,worker_archive_sha256=file_sha256(old_image),app_env=config['app_env'],
-         worker_env=config['worker_env'],preserve_database=True,preserve_checkpoints=True))
+         worker_id=OLD_WORKER,worker_archive_sha256=file_sha256(old_image),
+         production_baseline=config['production_baseline'],production_baseline_sha256=d['production_baseline_sha256'],
+         preserve_database=True,preserve_checkpoints=True))
     with tarfile.open(out/'rollback.tar','x') as archive:
         for path,name in [(out/'rollback.json','rollback.json'),(BASE_APP/'sub2api','sub2api'),(old_image,'worker.tar'),
                           (check,'v116_rollback.py')]:
@@ -308,8 +351,8 @@ def verify_bundle(d):
     if (cfg['source_commit'] != d['source_commit'] or rule['implementation_sha256'] != d['implementation_sha256']
             or rule['candidate_version'] != CANDIDATE or cfg['automatic_activation'] is not False
             or cfg['worker_image'] != d['worker_image'] or cfg.get('reproduced_worker_image_ids') != [d['worker_image']]*2
-            or cfg['app_env'] != 'runtime-app-0.2.28.env'
-            or cfg['worker_env'] != 'runtime-publication-20261205.env'
+            or cfg['production_baseline'] != production_config(d)
+            or cfg['production_baseline_sha256'] != d['production_baseline_sha256']
             or d['worker_image'] not in image_ids(artifacts['worker_image_archive']['path'])):
         raise ValueError('制品绑定不一致')
     with tarfile.open(artifacts['rollback_package']['path']) as archive:
@@ -323,8 +366,8 @@ def verify_bundle(d):
                 or archive.extractfile('v116_rollback.py').read() != check):
             raise ValueError('回滚包缺少同版调度检查')
         if (old['source_commit'] != d['source_commit'] or old['worker_id'] != OLD_WORKER
-                or old['application_sha256'] != APP_SHA or old['app_env'] != cfg['app_env']
-                or old['worker_env'] != cfg['worker_env'] or old['preserve_database'] is not True
+                or old['application_sha256'] != APP_SHA or old['production_baseline'] != cfg['production_baseline']
+                or old['production_baseline_sha256'] != d['production_baseline_sha256'] or old['preserve_database'] is not True
                 or old['preserve_checkpoints'] is not True):
             raise ValueError('回滚目标不符')
         for name,sha in [('sub2api',APP_SHA),('worker.tar',old['worker_archive_sha256'])]:
@@ -344,6 +387,7 @@ def main():
     parser.add_argument('--snapshot',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--rollback-worker',type=Path,help='原 Worker 的 docker save 归档')
+    parser.add_argument('--production-config',type=Path,required=True,help='实查完整 Compose 与运行容器环境的脱敏摘要')
     args = parser.parse_args()
     os.umask(0o077)
     out = args.output.resolve()
@@ -354,6 +398,9 @@ def main():
     os.environ.update(TMPDIR=str(ROOT/'tmp/host'), SQLITE_TMPDIR=str(ROOT/'tmp/host'),
                       XDG_CACHE_HOME=str(ROOT/'cache'), LIMA_HOME='/Volumes/Gary SSD 1T/CodexWork/scratch/zy-lima-1129')
     d = load(args.snapshot)
+    d['production_baseline'] = validate_production_config(load(args.production_config))
+    d['production_baseline_sha256'] = digest(d['production_baseline'])
+    record(d,'production_baseline',args.production_config.resolve())
     out.mkdir(mode=0o700)
     application(out,d)
     save(out/'application.json',d)

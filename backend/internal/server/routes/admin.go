@@ -187,9 +187,11 @@ func registerAuditRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	audit := admin.Group("/audit")
 	{
 		audit.GET("", h.Admin.Audit.List)
+		audit.GET("/count", h.Admin.Audit.Count)
 		audit.GET("/whitelist", h.Admin.Audit.ListWhitelist)
 		audit.POST("/whitelist", h.Admin.Audit.AddWhitelist)
 		audit.DELETE("/whitelist/:user_id", h.Admin.Audit.RemoveWhitelist)
+		audit.GET("/:id", h.Admin.Audit.Get)
 	}
 }
 
