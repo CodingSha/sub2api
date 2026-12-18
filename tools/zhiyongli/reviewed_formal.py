@@ -10,6 +10,7 @@ from .rebuild.inventory import file_fingerprint, save
 from .rebuild.publication_view import publication_report
 from .rebuild.quality_rule import VERSION as PARENT_RULE
 from .rebuild.timeline import digest
+from .v116_shadow_entry import runtime_files as implementation_files
 
 
 REPORT_VERSION = 'zhiyongli-reviewed-process-report-v1'
@@ -30,8 +31,7 @@ def registration(rule_id, runtime):
     """由已冻结源码生成登记内容；调用方另行保存并配置，不自动激活周期。"""
     runtime = Path(runtime)
     source = runtime/'tools/zhiyongli/rebuild'
-    files = {p.name:file_fingerprint(p)['sha256'] for p in source.iterdir()
-             if p.suffix in {'.py', '.cjs', '.mjs'} and not p.name.startswith('test_')}
+    files = implementation_files(runtime)
     # 从同一冻结合同读取版本，不能借工作树新版本重标旧评审。
     version = re.search(r"^VERSION = '([^']+)'", (source/'candidate_protocol.py').read_text(), re.M)[1]
     decision = re.search(r"^VERSION = '([^']+)'", (source/'candidate_decision.py').read_text(), re.M)[1]

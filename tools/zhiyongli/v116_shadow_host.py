@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import plistlib
+import re
 import subprocess
 import sys
 import time
@@ -35,6 +36,36 @@ def check_first_job(ticket, queue_bytes, row, now):
             or ticket['job'] != row['job'] or ticket['source_sha256'] != row['source_manifest_sha256']
             or row['records'] <= 0 or row['historical_research_requests'] != 0 or row['historical_segments']):
         raise ValueError('单次任务与非空未用来源不符')
+
+
+def check_checkout(repo, root, queue, ticket):
+    """精确绑定 SSD 上的干净提交，不能借用旧队列或旧宿主工作树。"""
+    commit = ticket.get('source_commit', '')
+    if (not repo.is_relative_to(root/'cache') or not re.fullmatch('[0-9a-f]{40}', commit)
+            or queue.get('source_commit') != commit or queue.get('first_model_job') != ticket['job']
+            or Path(queue['runtime_source_root']).resolve() != repo
+            or Path(__file__).resolve().parents[2] != repo):
+        raise ValueError('单次任务未绑定指定候选提交')
+    head = subprocess.check_output(['git', '-C', str(repo), 'rev-parse', 'HEAD'], text=True).strip()
+    status = subprocess.check_output(['git', '-C', str(repo), 'status', '--porcelain'], text=True)
+    if head != commit or status:
+        raise ValueError('单次任务的候选提交已变化或工作树不干净')
+
+
+def legacy_source_mount(root, frozen, manifest):
+    """为已冻结的 cohort 路径提供只读别名，不修改清单或基础库。"""
+    suffix = Path('candidate-validation/production-shadow-20261206/cohort107')
+    cohort = root/suffix
+    if frozen.parent != cohort/'periods':
+        return []
+    alias = DEFAULT_REPO/'.codex/private'/suffix
+    legacy_timeline = alias/'periods'/frozen.name/'timeline.sqlite'
+    if Path(manifest['timeline']) != legacy_timeline:
+        return []
+    if (alias.resolve(strict=True) != cohort.resolve(strict=True)
+            or legacy_timeline.resolve(strict=True) != (frozen/'timeline.sqlite').resolve(strict=True)):
+        raise ValueError('冻结来源的旧路径未只读映射到指定 SSD')
+    return ['--mount', f'type=bind,src={cohort},dst={alias},readonly']
 
 
 def check_observation(ticket, queue_bytes, row, observation, now):
@@ -102,15 +133,19 @@ def main():
         for reserved in (root/'receipts').glob('h-first-*.json'):
             if json.loads(reserved.read_text()).get('job') == args.job and reserved != args.first_job_ticket:
                 parser.error('已预留首件不允许无票、换票或批量启动')
+    if (not args.preflight_only and queue.get('source_commit')
+            and queue.get('first_model_job') == args.job and not args.first_job_ticket):
+        parser.error('绑定提交的首件必须用单次票据及现查生产观察')
     if args.first_job_ticket:
         if (args.preflight_only or args.resume_case or args.resume_parent or args.resume_review
-                or root != DEFAULT_ROOT or repo != DEFAULT_REPO or args.lima != DEFAULT_LIMA
+                or root != DEFAULT_ROOT or args.lima != DEFAULT_LIMA
                 or args.variant != 'repaired-h' or not args.resolve_conflicts
                 or args.first_job_ticket.resolve().parent != root/'receipts'
                 or not args.preflight_only and (not args.production_observation or args.production_observation.resolve().parent != root/'receipts')):
             parser.error('单次任务仅允许指定隔离环境、核准的检查点和按需裁定')
         ticket = json.loads(args.first_job_ticket.read_text())
         check_first_job(ticket, queue_bytes, row, datetime.now(timezone.utc))
+        check_checkout(repo, root, queue, ticket)
     if not args.preflight_only and not allowed_at(datetime.now(timezone.utc)):
         raise ValueError('当前不在模型执行窗口')
     volume = plistlib.loads(subprocess.check_output(["diskutil", "info", "-plist", "/Volumes/Gary SSD 1T"]))
@@ -132,13 +167,14 @@ def main():
         PYTHONPYCACHEPREFIX=str(root / "cache/python"),
     )
     prefix = [str(args.lima), "shell", "z", "--"]
-    proof = json.loads((root / "receipts/local-review-key-production-exclusion-v69.json").read_text())
-    if proof.get("transaction_read_only") != "on" or not proof.get("matched_key_excluded"):
-        raise ValueError("缺少生产排除证明")
-    config_check = "import hashlib,json;from pathlib import Path;c=Path('/run/zhiyongli-candidate-secrets/model.json');k=Path('/run/zhiyongli-candidate-secrets/model.key');print(json.dumps(dict(config_sha256=hashlib.sha256(c.read_bytes()).hexdigest(),key_md5=hashlib.md5(k.read_text().strip().encode()).hexdigest())))"
-    current = json.loads(subprocess.check_output(prefix + ["sudo", "python3", "-B", "-c", config_check], env=env, text=True))
-    if current["config_sha256"] != proof["local_config_sha256"] or current["key_md5"] != proof["local_key_md5"]:
-        raise ValueError("模型配置不是已登记的隔离配置")
+    if not args.preflight_only:
+        proof = json.loads((root / "receipts/local-review-key-production-exclusion-v69.json").read_text())
+        if proof.get("transaction_read_only") != "on" or not proof.get("matched_key_excluded"):
+            raise ValueError("缺少生产排除证明")
+        config_check = "import hashlib,json;from pathlib import Path;c=Path('/run/zhiyongli-candidate-secrets/model.json');k=Path('/run/zhiyongli-candidate-secrets/model.key');print(json.dumps(dict(config_sha256=hashlib.sha256(c.read_bytes()).hexdigest(),key_md5=hashlib.md5(k.read_text().strip().encode()).hexdigest())))"
+        current = json.loads(subprocess.check_output(prefix + ["sudo", "python3", "-B", "-c", config_check], env=env, text=True))
+        if current["config_sha256"] != proof["local_config_sha256"] or current["key_md5"] != proof["local_key_md5"]:
+            raise ValueError("模型配置不是已登记的隔离配置")
     preload = repo/'tools/zhiyongli/v116_window.cjs'
     command = prefix + DOCKER + [
         "run", *(['--rm'] if args.preflight_only else ['--name', name]),
@@ -158,6 +194,7 @@ def main():
         "--mount", "type=bind,src=" + str(repo) + ",dst=" + str(repo) + ",readonly",
         "--mount", "type=bind,src=" + str(root / "tmp/container") + ",dst=" + str(root / "tmp/container"),
     ]
+    command.extend(legacy_source_mount(root, frozen, json.loads((frozen/'manifest.json').read_text())))
     if not args.preflight_only:
         command.extend([
             "--mount", "type=bind,src=" + str(root / "cache") + ",dst=" + str(root / "cache"),
@@ -199,6 +236,10 @@ def main():
             subprocess.run(command + ['--preflight-only'], env=env, check=True)
             return
         if args.first_job_ticket:
+            check_checkout(repo, root, queue, ticket)
+            if (any(state_root.glob(f"runner-{args.job}-*.json"))
+                    or any((state_root/'runs').glob(f"job-{args.job}-*"))):
+                raise ValueError('该首件已有执行现场，禁止重开')
             verification = args.first_job_ticket.with_suffix('.verification')
             if verification.exists():
                 raise ValueError('已有核验目录')

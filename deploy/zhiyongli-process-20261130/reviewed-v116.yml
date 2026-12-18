@@ -1,0 +1,51 @@
+# 仅在验收后显式追加到完整组合末尾。沿用 images.yml 的单槽、预算和调度参数。
+x-reviewed: &reviewed
+  ZHIYONGLI_REVIEW_PLAN: reviewed:v116
+  ZHIYONGLI_PLAN_EFFECTIVE_WEEK: ${ZHIYONGLI_PLAN_EFFECTIVE_WEEK:?须明确首次生效周的周一}
+  ZHIYONGLI_REVIEWED_RULE_REGISTRY: /app/registry.json
+  ZHIYONGLI_REVIEWED_STATE_ROOT: /reviewed
+x-registry: &registry
+  type: bind
+  source: ${ZHIYONGLI_V116_REGISTRY_FILE:?须提供与制品一致的规则登记文件}
+  target: /app/registry.json
+  read_only: true
+  bind:
+    create_host_path: false
+x-state: &state
+  type: bind
+  source: ${ZHIYONGLI_V116_STATE_DIR:?须预建独立于旧状态卷的私有目录}
+  target: /reviewed
+  bind:
+    create_host_path: false
+
+services:
+  sub2api:
+    environment: *reviewed
+    volumes:
+      - *registry
+      - <<: *state
+        read_only: true
+  zhiyongli-worker:
+    user: '1000:1000'
+    working_dir: /app
+    environment:
+      <<: *reviewed
+      PYTHONPATH: /app:/app/tools/zhiyongli
+      ZHIYONGLI_REVIEWED_CONTROL_ROOT: /state
+      NODE_OPTIONS: --require=/app/tools/zhiyongli/reviewed_window.cjs
+      TMPDIR: /state/tmp
+      SQLITE_TMPDIR: /state/tmp
+    volumes:
+      - *registry
+      - *state
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        umask 077
+        test ! -L /state/tmp
+        test ! /state -ef /reviewed
+        mkdir -p /state/tmp
+        chmod 700 /state/tmp
+        exec python -B -m tools.zhiyongli.reviewed_service "$$@"
+      - reviewed-v116

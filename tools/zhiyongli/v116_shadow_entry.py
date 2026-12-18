@@ -130,7 +130,7 @@ def main():
         job = load(args.scheduled_job)
         scheduled_source(job, manifest, 'reviewed:v116')
     if row.get('incremental'):
-        from v116_capacity_run import replay_month
+        from tools.zhiyongli.v116_capacity_run import replay_month
         incremental = replay_month(manifest)
     else:
         incremental = None

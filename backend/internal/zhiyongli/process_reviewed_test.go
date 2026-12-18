@@ -148,4 +148,5 @@ func TestReviewedFormalPythonFixture(t *testing.T) {
 		}
 		locator[key] = original
 	}
+	t.Logf("verified_proof_sha256=%s", locator["proof_sha256"])
 }

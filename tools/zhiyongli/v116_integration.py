@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 from . import reviewed_formal as formal
+from .capacity_v116 import go_verified_proof
 from .release_gate_v116 import file_sha256, REQUIRED_C_OPERATIONS
 from .v116_shadow_host import DEFAULT_LIMA, DEFAULT_ROOT, DOCKER, IMAGE as PI_IMAGE
 
@@ -49,8 +50,7 @@ def verify_nonempty(queue, run, out, root):
     with log.open('x') as stream:
         subprocess.run(['go','test','-count=1','-v','-run','^'+test+'$','./internal/zhiyongli'],check=True,
                        cwd=Path(__file__).resolve().parents[2]/'backend',env=env,stdout=stream,stderr=subprocess.STDOUT)
-    text = log.read_text()
-    if '--- PASS: '+test not in text or '--- SKIP:' in text:
+    if not go_verified_proof(log.read_bytes(),file_sha256(proof)):
         raise ValueError('未实际通过 Go 独立准入')
     data = formal.load(proof)
     result = dict(candidate_version=rule['candidate_version'],implementation_sha256=rule['implementation_sha256'],
