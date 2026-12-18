@@ -49,11 +49,11 @@ Termius 会话是否连接、终端是否有前台任务属于实时状态。先
 | 清理机制发布包 | `/data/zhiyongli/releases/zhiyongli-retention-20261202` |
 | 应用版本恢复包 | `/data/zhiyongli/releases/zhiyongli-version-20261202` |
 | 评审方案分层发布包 | `/data/zhiyongli/releases/zhiyongli-plan-20261202` |
-| 当前主应用镜像 | `sub2api:0.2.28-zhiyongli-f4dddd584` |
+| 当前主应用镜像 | `sub2api:0.2.30-audit-bc86070fd`（运行标签`sub2api-local:latest`） |
 | 当前Worker镜像 | `zhiyongli-worker:process-20261205-publication-b9ec0a394` |
-| 当前主应用env | `/data/zhiyongli/release-private/aihub-20261208/runtime-app-0.2.28.env` |
-| 当前Worker env | `/data/zhiyongli/release-private/pmje24-20261201/runtime-publication-20261205.env` |
-| 本次应用升级包 | `/data/zhiyongli/releases/aihub-20261208` |
+| 当前主应用env | 既有完整Compose的有效环境，见下述2026-12-18记录 |
+| 当前Worker env | 保持本次发布前运行容器；私有快照在`aihub-audit-20261218/containers-prepublish.json` |
+| 本次应用升级包 | `/data/zhiyongli/releases/aihub-audit-20261218` |
 
 通过已连接的生产终端执行下列已验证观察命令：
 
@@ -73,6 +73,8 @@ sudo -n python3 /data/zhiyongli/releases/zhiyongli-worktime-20261201/observe.py
 - 只有Worker变更时只更新唯一Worker。主应用确需更新时，保留完整Compose配置、当前Worker、数据服务与评审状态，发布后同时验证二进制、版本接口和实际页面显示，不能只检查容器healthy。
 
 ## 当前评审配置与调度
+
+2026-12-18 15:46已仅发布主应用0.2.30与审计索引，来源提交`bc86070fd8dc3fe3f5622bd065f2617d11050148`；二进制、公开版本接口及正式域名页面已核验。Worker、PostgreSQL、Redis完整ID、镜像摘要和启动时间与本次发布前一致，均healthy；未发起评审、重跑或重置预算。实际完整Compose为`/data/sub2api/deploy`下local、override、zhiyongli、zhiyongli.host四份配置，使用该目录`.env`及`/data/zhiyongli/private/compose.env`；不得直接套用历史runtime env或补加本次有效组合中没有的配置层。当前Worker虽沿用原标签，实际镜像摘要为`sha256:90abd19e29a9ddad933849429d8ab653893bc5fce1c2322c728c11f68e481cb2`，禁止按旧摘要重建。发布回执、只读查询抽样、真实页面验收及尚未完成的切换后Env逐键核对见[0.2.30与审计页联合发布记录](docs/SUB2API_AUDIT_PAGE_FIX_20261218.md)。
 
 2026-12-08 15:25已仅更新主应用至上游0.2.28，来源提交`f4dddd584`；实际二进制、公开接口与Chrome页面版本一致。唯一Worker、PostgreSQL、Redis未重建，3574个评审状态/配置文件及5张智用力表内容摘要保持；模型、评分、预算、检查点和执行窗口不变。本地优化分支及105个原修改文件保持，候选流程未带入生产。主应用与Worker当前env分别登记于上表，不要混用。详见[0.2.28升级与生产验收](docs/SUB2API_UPGRADE_20261208.md)。下述12/5及更早发布为历史记录。
 
