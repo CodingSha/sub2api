@@ -1,9 +1,9 @@
 <template>
   <AppLayout>
-    <div class="space-y-3">
-      <div class="card p-3">
-        <div class="grid grid-cols-1 gap-3 2xl:grid-cols-[minmax(520px,0.9fr)_minmax(0,1.1fr)_auto]">
-          <div class="grid grid-cols-2 gap-2 lg:grid-cols-4">
+    <div class="audit-page flex min-h-[560px] flex-col gap-3">
+      <div class="card flex-shrink-0 p-3">
+        <div class="grid grid-cols-1 gap-3 2xl:grid-cols-[minmax(0,1fr)_auto]">
+          <div class="grid grid-cols-2 gap-2 lg:grid-cols-4 2xl:col-span-2">
             <div
               v-for="item in overviewItems"
               :key="item.key"
@@ -16,7 +16,7 @@
                 <div class="min-w-0 flex-1">
                   <p class="truncate text-[11px] font-medium leading-4 text-gray-500 dark:text-gray-400">{{ item.label }}</p>
                   <div class="flex min-w-0 items-baseline gap-1.5">
-                    <p class="truncate text-base font-semibold leading-5 text-gray-900 dark:text-white">{{ item.value }}</p>
+                    <p class="flex-shrink-0 text-base font-semibold leading-5 text-gray-900 dark:text-white">{{ item.value }}</p>
                     <p v-if="item.meta" class="truncate text-[11px] text-gray-500 dark:text-gray-400">{{ item.meta }}</p>
                   </div>
                 </div>
@@ -24,7 +24,7 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-4">
+          <div class="grid min-w-0 grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-4">
             <div>
               <label class="mb-1 block text-[11px] font-medium text-gray-500 dark:text-gray-400">{{ t('admin.llmAudit.search') }}</label>
               <div class="relative">
@@ -38,10 +38,13 @@
               </div>
             </div>
             <div>
-              <label class="mb-1 block text-[11px] font-medium text-gray-500 dark:text-gray-400">{{ t('admin.llmAudit.platform') }}</label>
-              <select v-model="filters.platform" class="input h-9 w-full text-sm">
-                <option v-for="option in platformOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-              </select>
+              <label for="audit-platform" class="mb-1 block text-[11px] font-medium text-gray-500 dark:text-gray-400">{{ t('admin.llmAudit.platform') }}</label>
+              <div class="relative">
+                <select id="audit-platform" v-model="filters.platform" class="input h-9 w-full appearance-none pr-10 text-sm">
+                  <option v-for="option in platformOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+                </select>
+                <Icon name="chevronDown" size="sm" class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              </div>
             </div>
             <div>
               <label class="mb-1 block text-[11px] font-medium text-gray-500 dark:text-gray-400">{{ t('admin.llmAudit.model') }}</label>
@@ -62,7 +65,7 @@
               <Icon name="refresh" size="sm" />
               {{ t('admin.llmAudit.reset') }}
             </button>
-            <button type="button" class="btn btn-primary inline-flex h-9 items-center gap-2 px-3 text-sm" :disabled="loading" @click="loadRows">
+            <button type="button" class="btn btn-primary inline-flex h-9 items-center gap-2 px-3 text-sm" :disabled="loading" @click="loadRows()">
               <Icon name="refresh" size="sm" />
               {{ t('admin.llmAudit.refresh') }}
             </button>
@@ -70,12 +73,18 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-1 items-stretch gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(440px,2fr)]">
-        <div class="card flex h-[calc(100vh-8rem)] min-h-[560px] flex-col overflow-hidden">
+      <div class="grid min-h-0 flex-1 grid-cols-1 grid-rows-2 items-stretch gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(440px,2fr)] xl:grid-rows-1">
+        <div class="card flex min-h-0 flex-col overflow-hidden">
           <div class="flex flex-shrink-0 items-center justify-between gap-3 border-b border-gray-100 px-4 py-3 dark:border-dark-700">
             <div>
               <h2 class="text-base font-semibold text-gray-900 dark:text-white">{{ t('admin.llmAudit.records') }}</h2>
-              <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.llmAudit.recordCount', { count: pagination.total }) }}</p>
+              <div class="mt-0.5 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                <span v-if="pagination.total !== null">{{ t('admin.llmAudit.recordCount', { count: pagination.total }) }}</span>
+                <button v-else type="button" class="text-primary-600 hover:underline disabled:opacity-50 dark:text-primary-400" :disabled="loading || countLoading" @click="loadCount">
+                  {{ t(countLoading ? 'admin.llmAudit.counting' : 'admin.llmAudit.countRecords') }}
+                </button>
+                <span v-if="countError" class="text-rose-600 dark:text-rose-400">{{ countError }}</span>
+              </div>
             </div>
             <span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-600 dark:bg-dark-700 dark:text-gray-300">
               {{ t('admin.llmAudit.retentionBadge') }}
@@ -86,7 +95,8 @@
             {{ errorMessage }}
           </div>
 
-          <div class="min-h-0 flex-1 overflow-auto">
+          <div class="relative min-h-0 flex-1 overflow-hidden" :aria-busy="loading">
+            <div ref="tableViewport" class="h-full overflow-auto" :inert="loading">
             <table class="min-w-full divide-y divide-gray-200 dark:divide-dark-700">
               <thead class="bg-gray-50 dark:bg-dark-800/80">
                 <tr>
@@ -99,12 +109,7 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-gray-100 bg-white dark:divide-dark-700 dark:bg-dark-800">
-                <tr v-if="loading">
-                  <td colspan="6" class="px-4 py-14 text-center text-sm text-gray-500 dark:text-gray-400">
-                    {{ t('admin.llmAudit.loading') }}
-                  </td>
-                </tr>
-                <tr v-else-if="rows.length === 0">
+                <tr v-if="!loading && rows.length === 0">
                   <td colspan="6" class="px-4 py-14 text-center">
                     <div class="mx-auto flex max-w-sm flex-col items-center">
                       <div class="flex h-12 w-12 items-center justify-center rounded-lg bg-gray-100 text-gray-500 dark:bg-dark-700 dark:text-gray-300">
@@ -120,7 +125,7 @@
                   :key="row.id"
                   class="cursor-pointer transition-colors hover:bg-gray-50 dark:hover:bg-dark-700/50"
                   :class="{ 'bg-primary-50/70 dark:bg-primary-900/10': selectedRow?.id === row.id }"
-                  @click="selectedRow = row"
+                  @click="selectRow(row)"
                 >
                   <td class="whitespace-nowrap px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{{ row.time }}</td>
                   <td class="px-4 py-3">
@@ -145,24 +150,32 @@
                 </tr>
               </tbody>
             </table>
+            </div>
+            <div
+              v-if="loading"
+              role="status"
+              class="absolute inset-0 z-10 flex items-center justify-center bg-white/75 text-sm text-gray-500 backdrop-blur-[1px] dark:bg-dark-800/75 dark:text-gray-300"
+            >
+              {{ t('admin.llmAudit.loading') }}
+            </div>
           </div>
 
           <div class="flex flex-shrink-0 flex-col gap-3 border-t border-gray-100 px-4 py-3 text-sm dark:border-dark-700 sm:flex-row sm:items-center sm:justify-between">
             <div class="text-gray-500 dark:text-gray-400">
-              {{ t('admin.llmAudit.pageSummary', { page: pagination.page, pages: pagination.pages }) }}
+              {{ pagination.pages === null ? t('admin.llmAudit.pageWithoutTotal', { page: pagination.page }) : t('admin.llmAudit.pageSummary', { page: pagination.page, pages: pagination.pages }) }}
             </div>
             <div class="flex items-center gap-2">
               <button type="button" class="btn btn-secondary px-3 py-1.5 text-xs" :disabled="loading || pagination.page <= 1" @click="goPage(pagination.page - 1)">
                 {{ t('admin.llmAudit.previousPage') }}
               </button>
-              <button type="button" class="btn btn-secondary px-3 py-1.5 text-xs" :disabled="loading || pagination.page >= pagination.pages" @click="goPage(pagination.page + 1)">
+              <button type="button" class="btn btn-secondary px-3 py-1.5 text-xs" :disabled="loading || !pagination.hasMore" @click="goPage(pagination.page + 1)">
                 {{ t('admin.llmAudit.nextPage') }}
               </button>
             </div>
           </div>
         </div>
 
-        <aside class="card flex h-[calc(100vh-8rem)] min-h-[560px] flex-col overflow-hidden">
+        <aside class="card flex min-h-0 flex-col overflow-hidden">
           <div class="flex-shrink-0 border-b border-gray-100 px-4 py-3 dark:border-dark-700">
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0">
@@ -204,7 +217,13 @@
             class="min-h-0 flex-1 overflow-y-auto bg-gray-50/70 px-4 py-4 dark:bg-dark-900/40"
             @scroll.passive="handleConversationScroll"
           >
-            <div v-if="selectedTurns.length === 0" class="flex min-h-full items-center justify-center px-4 text-center">
+            <div v-if="detailLoading" class="flex min-h-full items-center justify-center px-4 text-center text-sm text-gray-500 dark:text-gray-300">
+              {{ t('admin.llmAudit.loading') }}
+            </div>
+            <div v-else-if="detailError" class="flex min-h-full items-center justify-center px-4 text-center text-sm text-rose-600 dark:text-rose-300">
+              {{ detailError }}
+            </div>
+            <div v-else-if="selectedTurns.length === 0" class="flex min-h-full items-center justify-center px-4 text-center">
               <div>
                 <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-white text-gray-500 shadow-sm dark:bg-dark-800 dark:text-dark-300">
                   <Icon name="chat" size="lg" />
@@ -275,7 +294,7 @@
               </div>
             </div>
           </div>
-          <div v-else class="flex min-h-[360px] flex-1 items-center justify-center px-6 text-center">
+          <div v-else class="flex min-h-0 flex-1 items-center justify-center px-6 text-center">
             <div>
               <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-gray-100 text-gray-500 dark:bg-dark-700 dark:text-gray-300">
                 <Icon name="clipboard" size="lg" />
@@ -450,9 +469,14 @@ const filters = reactive({
 const rows = ref<AuditRow[]>([])
 const selectedRow = ref<AuditRow | null>(null)
 const loading = ref(false)
+const detailLoading = ref(false)
+const countLoading = ref(false)
+const countError = ref('')
 const loadingOlderTurns = ref(false)
 const errorMessage = ref('')
+const detailError = ref('')
 const conversationViewport = ref<HTMLElement | null>(null)
+const tableViewport = ref<HTMLElement | null>(null)
 const showWhitelistDialog = ref(false)
 const whitelistEntries = ref<AuditWhitelistEntry[]>([])
 const whitelistCandidates = ref<AdminUser[]>([])
@@ -464,11 +488,14 @@ const whitelistError = ref('')
 const pagination = reactive({
   page: 1,
   pageSize: 20,
-  total: 0,
-  pages: 1,
+  total: null as number | null,
+  pages: null as number | null,
+  hasMore: false,
 })
 const visibleTurnCount = ref(CONVERSATION_TURN_PAGE_SIZE)
 let activeController: AbortController | null = null
+let detailController: AbortController | null = null
+let countController: AbortController | null = null
 let whitelistSearchController: AbortController | null = null
 
 const whitelistedUserIds = computed(() => new Set(whitelistEntries.value.map((entry) => entry.user_id)))
@@ -480,8 +507,8 @@ const overviewItems = computed(() => [
   {
     key: 'total',
     label: t('admin.llmAudit.totalRecords'),
-    value: pagination.total.toLocaleString(),
-    meta: t('admin.llmAudit.allModels'),
+    value: pagination.total === null ? '—' : pagination.total.toLocaleString(),
+    meta: t('admin.llmAudit.countOnDemand'),
     icon: 'clipboard' as const,
     iconClass: 'bg-sky-50 text-sky-600 dark:bg-sky-900/20 dark:text-sky-300',
   },
@@ -532,7 +559,7 @@ function resetFilters() {
   filters.model = ''
   filters.endpoint = ''
   pagination.page = 1
-  loadRows()
+  scheduleRowsLoad()
 }
 
 function errorText(error: any, fallback: string) {
@@ -1285,7 +1312,7 @@ function buildAuditTurns(item: LLMAuditLog): AuditTurn[] {
   return normalizeHistoricalToolMessages(turns)
 }
 
-function mapAuditLog(item: LLMAuditLog): AuditRow {
+function mapAuditLog(item: LLMAuditLog, includeTurns = false): AuditRow {
   return {
     id: String(item.id),
     time: formatTime(item.updated_at || item.created_at),
@@ -1303,12 +1330,93 @@ function mapAuditLog(item: LLMAuditLog): AuditRow {
     ipAddress: item.ip_address || '-',
     requestTruncated: item.request_truncated,
     responseTruncated: item.response_truncated,
-    turns: buildAuditTurns(item),
+    turns: includeTurns ? buildAuditTurns(item) : [],
   }
 }
 
-async function loadRows() {
+function selectRow(row: AuditRow) {
+  if (loading.value) return
+  if (selectedRow.value?.id === row.id && (detailLoading.value || selectedRow.value.turns.length > 0)) return
+  selectedRow.value = row
+  if (row.turns.length === 0) {
+    void loadAuditDetail(row.id)
+  }
+}
+
+async function loadAuditDetail(id: string) {
+  detailController?.abort()
+  const controller = new AbortController()
+  detailController = controller
+  detailLoading.value = true
+  detailError.value = ''
+  try {
+    const item = await auditAPI.get(id, { signal: controller.signal })
+    if (controller.signal.aborted || detailController !== controller || selectedRow.value?.id !== id) return
+    selectedRow.value = { ...selectedRow.value!, ...mapAuditLog(item, true) }
+  } catch (error: any) {
+    if (controller.signal.aborted || detailController !== controller || error?.code === 'ERR_CANCELED') return
+    if (selectedRow.value?.id === id) {
+      detailError.value = errorText(error, t('admin.llmAudit.loadFailed'))
+    }
+  } finally {
+    if (detailController === controller) {
+      detailController = null
+      detailLoading.value = false
+    }
+  }
+}
+
+function queryFilters() {
+  return {
+    search: filters.keyword.trim() || undefined,
+    platform: filters.platform === 'all' ? undefined : filters.platform,
+    model: filters.model.trim() || undefined,
+    endpoint: filters.endpoint.trim() || undefined,
+  }
+}
+
+function invalidateCount() {
+  countController?.abort()
+  countController = null
+  countLoading.value = false
+  countError.value = ''
+  pagination.total = null
+  pagination.pages = null
+}
+
+async function loadCount() {
+  countController?.abort()
+  const controller = new AbortController()
+  countController = controller
+  countLoading.value = true
+  countError.value = ''
+  try {
+    const result = await auditAPI.count(queryFilters(), { signal: controller.signal })
+    if (controller.signal.aborted || countController !== controller) return
+    pagination.total = result.total
+    pagination.pages = Math.max(1, Math.ceil(result.total / pagination.pageSize))
+  } catch (error: any) {
+    if (controller.signal.aborted || countController !== controller) return
+    countError.value = t('admin.llmAudit.countFailed')
+  } finally {
+    if (countController === controller) {
+      countController = null
+      countLoading.value = false
+    }
+  }
+}
+
+async function loadRows(resetTotal = true) {
+  if (filterTimer) {
+    clearTimeout(filterTimer)
+    filterTimer = undefined
+  }
   activeController?.abort()
+  if (resetTotal) invalidateCount()
+  detailController?.abort()
+  detailController = null
+  detailLoading.value = false
+  detailError.value = ''
   const controller = new AbortController()
   activeController = controller
   loading.value = true
@@ -1317,19 +1425,27 @@ async function loadRows() {
     const result = await auditAPI.list({
       page: pagination.page,
       page_size: pagination.pageSize,
-      search: filters.keyword.trim() || undefined,
-      platform: filters.platform === 'all' ? undefined : filters.platform,
-      model: filters.model.trim() || undefined,
-      endpoint: filters.endpoint.trim() || undefined,
+      ...queryFilters(),
+      summary_only: true,
+      skip_count: true,
     }, { signal: controller.signal })
-    rows.value = result.items.map(mapAuditLog).filter((row) => row.turns.length > 0)
-    pagination.total = result.total
+    if (controller.signal.aborted || activeController !== controller) return
+    rows.value = result.items.map((item) => mapAuditLog(item))
+    if (tableViewport.value) tableViewport.value.scrollTop = 0
+    if (result.total !== null) pagination.total = result.total
     pagination.page = result.page
     pagination.pageSize = result.page_size
-    pagination.pages = result.pages
+    if (result.pages !== null) pagination.pages = Math.max(1, result.pages)
+    pagination.hasMore = result.has_more
     selectedRow.value = rows.value.find((row) => row.id === selectedRow.value?.id) || rows.value[0] || null
+    if (selectedRow.value) {
+      void loadAuditDetail(selectedRow.value.id)
+    } else {
+      detailError.value = ''
+      detailLoading.value = false
+    }
   } catch (error: any) {
-    if (error?.code === 'ERR_CANCELED') return
+    if (error?.code === 'ERR_CANCELED' || activeController !== controller) return
     errorMessage.value = error?.response?.data?.message || error?.message || t('admin.llmAudit.loadFailed')
   } finally {
     if (activeController === controller) {
@@ -1340,8 +1456,9 @@ async function loadRows() {
 }
 
 function goPage(page: number) {
-  pagination.page = Math.min(Math.max(1, page), pagination.pages)
-  loadRows()
+  if (loading.value || page < 1 || (page > pagination.page && !pagination.hasMore)) return
+  pagination.page = page
+  void loadRows(false)
 }
 
 function scrollConversationToBottom() {
@@ -1378,13 +1495,24 @@ function handleConversationScroll() {
 
 let filterTimer: ReturnType<typeof setTimeout> | undefined
 let whitelistSearchTimer: ReturnType<typeof setTimeout> | undefined
-watch(filters, () => {
+function scheduleRowsLoad() {
   if (filterTimer) clearTimeout(filterTimer)
+  // 防抖等待期间也使旧请求失效，避免旧条件响应短暂覆盖当前筛选。
+  activeController?.abort()
+  invalidateCount()
+  activeController = null
+  detailController?.abort()
+  detailController = null
+  detailLoading.value = false
+  loading.value = true
   filterTimer = setTimeout(() => {
+    filterTimer = undefined
     pagination.page = 1
-    loadRows()
+    void loadRows()
   }, 300)
-}, { deep: true })
+}
+
+watch(filters, scheduleRowsLoad, { deep: true })
 
 watch(whitelistSearch, () => {
   if (!showWhitelistDialog.value) return
@@ -1411,8 +1539,32 @@ onMounted(loadRows)
 
 onBeforeUnmount(() => {
   activeController?.abort()
+  detailController?.abort()
   whitelistSearchController?.abort()
+  countController?.abort()
   if (filterTimer) clearTimeout(filterTimer)
   if (whitelistSearchTimer) clearTimeout(whitelistSearchTimer)
 })
 </script>
+
+<style scoped>
+/* 与 AppLayout 的顶栏及响应式内容边距对应，分页留在视口内。 */
+.audit-page {
+  height: calc(100vh - 6rem - 1px);
+  height: calc(100dvh - 6rem - 1px);
+}
+
+@media (min-width: 768px) {
+  .audit-page {
+    height: calc(100vh - 7rem - 1px);
+    height: calc(100dvh - 7rem - 1px);
+  }
+}
+
+@media (min-width: 1024px) {
+  .audit-page {
+    height: calc(100vh - 8rem - 1px);
+    height: calc(100dvh - 8rem - 1px);
+  }
+}
+</style>

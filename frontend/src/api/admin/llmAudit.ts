@@ -35,8 +35,16 @@ export interface LLMAuditListParams {
   platform?: string
   model?: string
   endpoint?: string
+  summary_only?: boolean
+  skip_count?: boolean
   from?: string
   to?: string
+}
+
+export interface LLMAuditListResponse extends Omit<PaginatedResponse<LLMAuditLog>, 'total' | 'pages'> {
+  total: number | null
+  pages: number | null
+  has_more: boolean
 }
 
 export interface AuditWhitelistEntry {
@@ -51,9 +59,29 @@ export interface AuditWhitelistEntry {
 export async function list(
   params: LLMAuditListParams = {},
   options?: { signal?: AbortSignal }
-): Promise<PaginatedResponse<LLMAuditLog>> {
-  const { data } = await apiClient.get<PaginatedResponse<LLMAuditLog>>('/admin/audit', {
+): Promise<LLMAuditListResponse> {
+  const { data } = await apiClient.get<LLMAuditListResponse>('/admin/audit', {
     params,
+    signal: options?.signal,
+  })
+  return data
+}
+
+export async function count(
+  params: LLMAuditListParams = {},
+  options?: { signal?: AbortSignal },
+): Promise<{ total: number }> {
+  const { data } = await apiClient.get<{ total: number }>('/admin/audit/count', {
+    params, signal: options?.signal,
+  })
+  return data
+}
+
+export async function get(
+  id: string | number,
+  options?: { signal?: AbortSignal },
+): Promise<LLMAuditLog> {
+  const { data } = await apiClient.get<LLMAuditLog>(`/admin/audit/${id}`, {
     signal: options?.signal,
   })
   return data
@@ -77,6 +105,8 @@ export async function removeWhitelist(userId: number): Promise<void> {
 
 export default {
 	list,
+	get,
+	count,
 	listWhitelist,
 	addWhitelist,
 	removeWhitelist,

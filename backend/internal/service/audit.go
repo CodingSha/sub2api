@@ -7,12 +7,13 @@ import (
 	"sync"
 	"time"
 
+	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 )
 
-const (
-	AuditCaptureMaxBytes = 64 * 1024
-)
+const AuditCaptureMaxBytes = 64 * 1024
+
+var ErrLLMAuditLogNotFound = infraerrors.NotFound("LLM_AUDIT_LOG_NOT_FOUND", "audit log not found")
 
 type LLMAuditLog struct {
 	ID                int64     `json:"id"`
@@ -42,13 +43,24 @@ type LLMAuditLog struct {
 }
 
 type LLMAuditLogFilter struct {
-	Pagination pagination.PaginationParams
-	Search     string
-	Platform   string
-	Model      string
-	Endpoint   string
-	From       *time.Time
-	To         *time.Time
+	Pagination  pagination.PaginationParams
+	Search      string
+	Platform    string
+	Model       string
+	Endpoint    string
+	SummaryOnly bool
+	SkipCount   bool
+	From        *time.Time
+	To          *time.Time
+}
+
+// 轻量分页不计算总数，明确返回 null，不能把已加载条数当作总数。
+type LLMAuditPagination struct {
+	Total    *int64 `json:"total"`
+	Page     int    `json:"page"`
+	PageSize int    `json:"page_size"`
+	Pages    *int   `json:"pages"`
+	HasMore  bool   `json:"has_more"`
 }
 
 type AuditWhitelistEntry struct {
@@ -62,7 +74,9 @@ type AuditWhitelistEntry struct {
 
 type AuditRepository interface {
 	Create(ctx context.Context, log *LLMAuditLog) error
-	List(ctx context.Context, filter LLMAuditLogFilter) ([]LLMAuditLog, *pagination.PaginationResult, error)
+	Get(ctx context.Context, id int64) (*LLMAuditLog, error)
+	List(ctx context.Context, filter LLMAuditLogFilter) ([]LLMAuditLog, *LLMAuditPagination, error)
+	Count(ctx context.Context, filter LLMAuditLogFilter) (int64, error)
 	ListWhitelist(ctx context.Context) ([]AuditWhitelistEntry, error)
 	ListWhitelistUserIDs(ctx context.Context) ([]int64, error)
 	AddWhitelist(ctx context.Context, userID int64, createdBy *int64) (*AuditWhitelistEntry, error)
@@ -90,7 +104,18 @@ func (s *AuditService) Create(ctx context.Context, log *LLMAuditLog) error {
 	return s.repo.Create(ctx, log)
 }
 
-func (s *AuditService) List(ctx context.Context, filter LLMAuditLogFilter) ([]LLMAuditLog, *pagination.PaginationResult, error) {
+func (s *AuditService) Get(ctx context.Context, id int64) (*LLMAuditLog, error) {
+	if s == nil || s.repo == nil {
+		return nil, errors.New("audit service is unavailable")
+	}
+	item, err := s.repo.Get(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrLLMAuditLogNotFound
+	}
+	return item, err
+}
+
+func (s *AuditService) List(ctx context.Context, filter LLMAuditLogFilter) ([]LLMAuditLog, *LLMAuditPagination, error) {
 	if filter.Pagination.Page <= 0 {
 		filter.Pagination.Page = 1
 	}
@@ -100,7 +125,18 @@ func (s *AuditService) List(ctx context.Context, filter LLMAuditLogFilter) ([]LL
 	if filter.Pagination.PageSize > 100 {
 		filter.Pagination.PageSize = 100
 	}
+	if filter.SummaryOnly || filter.SkipCount {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+	}
 	return s.repo.List(ctx, filter)
+}
+
+func (s *AuditService) Count(ctx context.Context, filter LLMAuditLogFilter) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	return s.repo.Count(ctx, filter)
 }
 
 func (s *AuditService) ListWhitelist(ctx context.Context) ([]AuditWhitelistEntry, error) {
