@@ -59,13 +59,19 @@ def execution_chain(directory, *, require_provider_tools=False, require_http_bod
                 files[str(path)]=file_fingerprint(path)['sha256']
         transport=recoveries.get(current)
         output_failure=transport and transport['proof']['upstream_generation_outcome']=='known_truncated'
+        pause = None
+        if state['state']=='paused' or (state['state']=='needs_review' and state['requests']==0):
+            from .reviewed_pause import continuation
+            if not rows or capacity or transport or protocol.VERSION != 'zhiyongli-evidence-candidate-20261210.116':
+                raise ValueError('窗口暂停不能替代已完成的评审')
+            pause = continuation(current, Path(rows[-1]['directory']))
         if require_provider_tools and state.get('provider_tool_deltas_recorded') is not True:
             raise ValueError('本版完整证据缺少SDK拼接前工具参数片段记录开关')
         if require_http_body and state.get('http_body_recorded') is not True:
             raise ValueError('本版完整证据缺少SSE解析前HTTP正文记录开关')
         if (state.get('runtime') != 'pi' or state.get('runtime_version') != '1.6.1'
                 or state.get('model') != 'deepseek-v4.1-flash-local' or state.get('reasoning_effort') != 'high'
-                or state.get('request_limit') != 100 or not 0 < state['requests'] <= 100
+                or state.get('request_limit') != 100 or (pause is None and not 0 < state['requests'] <= 100)
                 or ledger['unknown_requests'] != (1 if transport and not output_failure else 0)
                 or ledger['known_failures'] != (1 if output_failure else 0) or ledger['issues']
                 or ledger['cumulative_requests'] != state.get('resume_requests', 0)+state['requests']):
@@ -82,7 +88,7 @@ def execution_chain(directory, *, require_provider_tools=False, require_http_bod
         if state['state']=='stage_checkpoint':
             from .rebuild.execution import stage_boundary
             stage=stage_boundary(current,state)
-        if state['state'] not in {'completed', 'context_budget_exhausted','time_budget_exhausted','stage_checkpoint'} and not (
+        if not pause and state['state'] not in {'completed', 'context_budget_exhausted','time_budget_exhausted','stage_checkpoint'} and not (
                 transport and state['state'] in {'needs_receipt_review','output_limit'} or capacity and state['state']=='needs_review'):
             raise ValueError('执行含未完成故障，不能封装')
         budget = load(current/'execution-budget.json'); manifest = load(current/'manifest.json')
@@ -107,6 +113,9 @@ def execution_chain(directory, *, require_provider_tools=False, require_http_bod
         artifacts = ['run-state.json', 'execution-policy.json', 'execution-budget.json', 'implementation-manifest.json',
                      'manifest.json']
         if boundary is not None:artifacts.append('time-boundary.json')
+        if pause:
+            artifacts.extend(['events.ndjson',f"assistant-{state['requests']+1}.json"])
+            if not state['requests']:artifacts.append('review-required.json')
         if stage is not None:artifacts.extend(['stage-boundary.json',*stage['files']])
         if (current/'prior-source-hints.json').exists():artifacts.append('prior-source-hints.json')
         if transport:
@@ -158,6 +167,7 @@ def execution_chain(directory, *, require_provider_tools=False, require_http_bod
                          **(dict(tool_errors=state['tool_errors'],inherited_tool_errors=state['inherited_tool_errors'],new_tool_errors=state['new_tool_errors']) if 'inherited_tool_errors' in state else {}),
                          **(dict(corrected_program_tool_errors=corrected,effective_tool_errors=state['tool_errors']-corrected) if 'inherited_tool_errors' in state and corrected else {}),
                          **(dict(program_capacity_repair=capacity) if capacity else {}),
+                         **(dict(window_pause=pause) if pause else {}),
                          **(dict(stage_checkpoint=stage) if stage is not None else {}),
                          **(dict(transport_failure=transport) if transport else {}),
                          **(dict(checkpoint_boundary=boundary) if boundary is not None else {})))

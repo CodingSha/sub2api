@@ -38,7 +38,11 @@ def verify(directory):
                 or state.get('request_limit')!=100 or ledger['unknown_requests'] or ledger['issues']
                 or ledger['cumulative_requests']!=state['requests']+state.get('resume_requests',0)):
             raise ValueError('分歧执行身份、请求终态或累计用量不符')
-        if state['state'] not in {'completed','context_budget_exhausted','time_budget_exhausted','stage_checkpoint','output_limit','needs_review'}:
+        if state['state']=='paused' or (state['state']=='needs_review' and state['requests']==0):
+            from .reviewed_pause import continuation
+            if not rows:raise ValueError('窗口暂停不能替代裁定完成')
+            continuation(current,Path(rows[-1]['directory']))
+        elif state['state'] not in {'completed','context_budget_exhausted','time_budget_exhausted','stage_checkpoint','output_limit','needs_review'}:
             raise ValueError('执行仍在途或缺少已知终态')
         context=digest(str(current));events={}
         eventfile=current/'events.ndjson'

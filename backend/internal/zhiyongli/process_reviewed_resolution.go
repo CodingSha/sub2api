@@ -361,6 +361,7 @@ func verifyReviewedResolutionChain(base reviewedEvidence, value map[string]any, 
 			NewErrors       *int                      `json:"new_tool_errors"`
 			Transport       *reviewedTransportFailure `json:"transport_failure"`
 			Boundary        *reviewedTimeBoundary     `json:"checkpoint_boundary"`
+			Pause           *reviewedWindowPause      `json:"window_pause"`
 		}
 		if json.Unmarshal(baseMapRaw(raw), &row) != nil {
 			return invalid("裁定执行段无效")
@@ -378,8 +379,12 @@ func verifyReviewedResolutionChain(base reviewedEvidence, value map[string]any, 
 		if row.State == "output_limit" {
 			outputs++
 		}
-		if row.Phase != "candidate_adjudication" || row.Context != context || visited[context] || !hashValid(row.Ledger) || row.Requests < 1 || row.Inherited != used || row.Cumulative != used+row.Requests || row.Cumulative > 100 || outputs > 1 ||
-			!candidateMember(row.State, "completed", "context_budget_exhausted", "time_budget_exhausted", "needs_receipt_review", "output_limit") || row.State == "completed" && len(original)+i+1 != len(full) ||
+		pause := validReviewedWindowPause(row.Pause, base.CandidateVersion, row.State, row.Directory, nextContext, nextDirectory, row.Requests, row.Cumulative, artifacts)
+		if row.Pause != nil && !pause || !pause && row.Requests < 1 {
+			return invalid("裁定暂停缺少同阶段续接或原始证明")
+		}
+		if row.Phase != "candidate_adjudication" || row.Context != context || visited[context] || !hashValid(row.Ledger) || row.Inherited != used || row.Cumulative != used+row.Requests || row.Cumulative > 100 || outputs > 1 ||
+			!pause && !candidateMember(row.State, "completed", "context_budget_exhausted", "time_budget_exhausted", "needs_receipt_review", "output_limit") || row.State == "completed" && len(original)+i+1 != len(full) ||
 			!validReviewedTransportFailure(row.State, row.Directory, base.Report.Source.Case, nextContext, nextDirectory, row.Requests, row.Cumulative, row.Errors, row.Transport, artifacts) ||
 			!validReviewedTimeBoundary(row.State, row.Boundary, row.Requests, row.Cumulative) || row.Errors == nil || row.InheritedErrors == nil || row.NewErrors == nil || *row.InheritedErrors != errors || *row.NewErrors < 0 || *row.Errors != errors+*row.NewErrors || *row.Errors >= 10 ||
 			!hashValid(artifacts[path.Join(row.Directory, "execution-budget.json")]) {

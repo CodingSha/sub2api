@@ -10,6 +10,43 @@ import (
 
 const ReviewedCandidateEvidenceVersion = "zhiyongli-reviewed-evidence-20261207.2"
 
+type reviewedWindowPause struct {
+	Sent         *bool  `json:"request_sent"`
+	Requests     *int   `json:"requests"`
+	Cumulative   *int   `json:"cumulative_requests"`
+	StateSHA     string `json:"state_sha256"`
+	DenialSHA    string `json:"denial_sha256"`
+	EventsSHA    string `json:"events_sha256"`
+	Continuation string `json:"continuation_context_id"`
+}
+
+// Pi 首次发送前拒绝时仍为 needs_review；零请求不能作为已完成的评审。
+func validReviewedWindowPause(p *reviewedWindowPause, version, state, dir, next, nextDir string, requests, cumulative int, files map[string]string) bool {
+	if p == nil || version != "zhiyongli-evidence-candidate-20261210.116" || !hashValid(next) || next != p.Continuation || dir == nextDir ||
+		p.Sent == nil || *p.Sent || p.Requests == nil || *p.Requests != requests || p.Cumulative == nil || *p.Cumulative != cumulative ||
+		requests < 0 || requests > cumulative || cumulative >= 100 || !hashValid(files[path.Join(nextDir, "resume-parent.json")]) {
+		return false
+	}
+	if requests == 0 {
+		if state != "needs_review" || !hashValid(files[path.Join(dir, "review-required.json")]) {
+			return false
+		}
+	} else if state != "paused" {
+		return false
+	}
+	for name, sha := range map[string]string{"run-state.json": p.StateSHA, "events.ndjson": p.EventsSHA, fmt.Sprintf("assistant-%d.json", requests+1): p.DenialSHA} {
+		if !hashValid(sha) || files[path.Join(dir, name)] != sha {
+			return false
+		}
+	}
+	for _, prefix := range []string{"request", "response", "http"} {
+		if _, exists := files[path.Join(dir, fmt.Sprintf("%s-%d.json", prefix, requests+1))]; exists {
+			return false
+		}
+	}
+	return true
+}
+
 type reviewedSourceRecord struct {
 	Event       string `json:"event_id"`
 	Kind        string `json:"kind"`
@@ -414,6 +451,7 @@ type reviewedEvidence struct {
 		Cumulative      int                       `json:"cumulative_requests"`
 		Ledger          string                    `json:"ledger_sha256"`
 		Boundary        *reviewedTimeBoundary     `json:"checkpoint_boundary"`
+		Pause           *reviewedWindowPause      `json:"window_pause"`
 		Stage           *reviewedStageBoundary    `json:"stage_checkpoint"`
 		ToolErrors      *int                      `json:"tool_errors"`
 		InheritedErrors *int                      `json:"inherited_tool_errors"`
@@ -859,7 +897,11 @@ func verifyCandidateReviewEvidence(raw []byte, allowDisagreements bool) error {
 		if capacity {
 			capacityRecoveries++
 		}
-		if capacityRecoveries > 1 || segment.Capacity != nil && !capacity || outputRecoveries > 1 || context != segment.Context || visited[context] || !hashValid(segment.Ledger) || segment.Requests < 1 || segment.Inherited != used || segment.Cumulative != used+segment.Requests || segment.Cumulative > 100 || !(capacity || candidateMember(segment.State, "completed", "context_budget_exhausted", "time_budget_exhausted", "stage_checkpoint", "needs_receipt_review", "output_limit")) || !validReviewedTransportFailure(segment.State, segment.Directory, b.Report.Source.Case, nextContext, nextDirectory, segment.Requests, segment.Cumulative, segment.ToolErrors, segment.Transport, b.Artifacts) || !validReviewedTimeBoundary(segment.State, segment.Boundary, segment.Requests, segment.Cumulative) || !validReviewedStageBoundary(segment.State, segment.Phase, segment.Stage, segment.Requests, segment.Cumulative, b.CandidateVersion) {
+		pause := validReviewedWindowPause(segment.Pause, b.CandidateVersion, segment.State, segment.Directory, nextContext, nextDirectory, segment.Requests, segment.Cumulative, b.Artifacts)
+		if segment.Pause != nil && (!pause || segment.Capacity != nil) || !pause && segment.Requests < 1 {
+			return invalid("窗口暂停缺少同阶段续接或原始证明")
+		}
+		if capacityRecoveries > 1 || segment.Capacity != nil && !capacity || outputRecoveries > 1 || context != segment.Context || visited[context] || !hashValid(segment.Ledger) || segment.Inherited != used || segment.Cumulative != used+segment.Requests || segment.Cumulative > 100 || !(pause || capacity || candidateMember(segment.State, "completed", "context_budget_exhausted", "time_budget_exhausted", "stage_checkpoint", "needs_receipt_review", "output_limit")) || !validReviewedTransportFailure(segment.State, segment.Directory, b.Report.Source.Case, nextContext, nextDirectory, segment.Requests, segment.Cumulative, segment.ToolErrors, segment.Transport, b.Artifacts) || !validReviewedTimeBoundary(segment.State, segment.Boundary, segment.Requests, segment.Cumulative) || !validReviewedStageBoundary(segment.State, segment.Phase, segment.Stage, segment.Requests, segment.Cumulative, b.CandidateVersion) {
 			return invalid("完整执行链的会话、预算或终态不符")
 		}
 		visited[context] = true
@@ -894,7 +936,7 @@ func verifyCandidateReviewEvidence(raw []byte, allowDisagreements bool) error {
 			if !initialComplete {
 				return invalid("独立复核没有完整初评作为前置")
 			}
-			reviewing, contexts[context] = true, true
+			reviewing, contexts[context] = true, segment.Requests > 0
 		} else if segment.Phase != "candidate_assessment" || reviewing {
 			return invalid("初评与独立复核执行顺序不符")
 		} else {

@@ -9,6 +9,35 @@ import (
 	"testing"
 )
 
+func TestReviewedWindowPauseRequiresBoundContinuation(t *testing.T) {
+	const version = "zhiyongli-evidence-candidate-20261210.116"
+	for _, n := range []int{0, 3} {
+		state, sent, used := "paused", false, 29+n
+		if n == 0 {
+			state = "needs_review"
+		}
+		sha, next := strings.Repeat("a", 64), strings.Repeat("b", 64)
+		p := &reviewedWindowPause{&sent, &n, &used, sha, sha, sha, next}
+		files := map[string]string{"a/run-state.json": sha, "a/events.ndjson": sha, "b/resume-parent.json": sha,
+			fmt.Sprintf("a/assistant-%d.json", n+1): sha, "a/review-required.json": sha}
+		valid := func(s, child string, cumulative int) bool {
+			return validReviewedWindowPause(p, version, s, "a", child, "b", n, cumulative, files)
+		}
+		if !valid(state, next, used) || valid(state, "", used) || valid(state, next, used+1) || valid("completed", next, used) {
+			t.Fatal("暂停终态、后继或累计数校验错误")
+		}
+		sent = true
+		if valid(state, next, used) {
+			t.Fatal("接受了已发送的请求")
+		}
+		sent = false
+		files[fmt.Sprintf("a/request-%d.json", n+1)] = sha
+		if valid(state, next, used) {
+			t.Fatal("接受了多余请求原件")
+		}
+	}
+}
+
 func TestReviewedDisagreementsAreCompleteButCannotUseAgreementAdmission(t *testing.T) {
 	filename := os.Getenv("ZHIYONGLI_DISAGREEMENT_EVIDENCE_FIXTURE")
 	if filename == "" {
