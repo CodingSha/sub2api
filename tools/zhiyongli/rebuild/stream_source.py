@@ -2,6 +2,7 @@
 import base64
 from collections import Counter
 from contextlib import ExitStack,closing
+from datetime import datetime
 import hashlib
 import json
 from pathlib import Path
@@ -128,7 +129,11 @@ def captures(path, folder, start=0):
             current.close()
 
 
-def entries(stream):
+def legacy_rollup_item(item):
+    return isinstance(item,dict) and set(item)=={'legacy_content'} and isinstance(item['legacy_content'],str)
+
+
+def entries(stream, *, legacy_rollup=False):
     """已知聚合逐项解码；直接请求/回复保留完整正文，不投影到不存在的content。"""
     stream.seek(0)
     while True:
@@ -146,10 +151,13 @@ def entries(stream):
             # 真实用户文本也可能以[IMPORTANT等方括号开头，不能仅凭首字符认作JSON。
             stream.seek(0)
         else:
-            if isinstance(item,dict) and {'request_id','created_at','content'}<=set(item):
+            def recognized(value):
+                return (isinstance(value,dict) and {'request_id','created_at','content'}<=set(value)
+                        or legacy_rollup and legacy_rollup_item(value))
+            if recognized(item):
                 yield item,True
                 for item in iterator:
-                    if not isinstance(item,dict) or not {'request_id','created_at','content'}<=set(item):
+                    if not recognized(item):
                         raise ValueError('聚合中混入未知结构，保留原件待核')
                     yield item,True
                 return
@@ -166,6 +174,33 @@ def store_text(db, text):
     digest=hashlib.sha256(raw).hexdigest()
     db.execute('INSERT OR IGNORE INTO texts VALUES(?,?,?)',(digest,len(raw),zlib.compress(raw,1)))
     return digest,len(text)
+
+
+def recover_legacy_rollup(item):
+    """仅还原旧包装里完整保存的一条审计轮次，不借用外层或相邻轮次时间。"""
+    try:
+        values=json.loads(item['legacy_content'])
+        if not isinstance(values,list) or len(values)!=1:return None
+        entry=values[0]
+        required={'request_id','created_at','content'}
+        allowed=required|{'endpoint','method','model','status_code','truncated','duration_ms'}
+        if not isinstance(entry,dict) or not required<=set(entry)<=allowed:return None
+        if not all(isinstance(entry[k],str) for k in required) or not entry['request_id']:return None
+        at=entry['created_at']
+        if datetime.fromisoformat(at[:-1]+'+00:00' if at.endswith('Z') else at).tzinfo is None:return None
+        if timestamp(at) is None:return None
+        return entry
+    except (ValueError,TypeError,KeyError):return None
+
+
+def preserve_legacy_rollup(db, capture_id, side, index, item, *, recovered=False):
+    # 不论能否还原，均独立保留包装原文及位置；缺少可信元数据的包装仍阻止正式封口。
+    table='recovered_legacy_rollup' if recovered else 'unknown_legacy_rollup'
+    db.execute(f"""CREATE TABLE IF NOT EXISTS {table} (
+        capture_id INTEGER NOT NULL, side TEXT NOT NULL, entry_index INTEGER NOT NULL,
+        content_sha256 TEXT NOT NULL, PRIMARY KEY(capture_id, side, entry_index))""")
+    sha,_=store_text(db,item['legacy_content'])
+    db.execute(f'INSERT INTO {table} VALUES(?,?,?,?)',(capture_id,side,index,sha))
 
 
 def verified_checkpoint(db, path):
@@ -192,6 +227,10 @@ def current_counts(db):
     counts = Counter(audit_captures=db.execute('SELECT count(*) FROM captures').fetchone()[0],
                      response_entries=db.execute('SELECT count(*) FROM responses').fetchone()[0],
                      requests=db.execute('SELECT count(*) FROM requests').fetchone()[0])
+    for table in ('unknown_legacy_rollup','recovered_legacy_rollup'):
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone():
+            for side,total in db.execute(f'SELECT side,count(*) FROM {table} GROUP BY side'):
+                counts[table+':'+side]=total
     for field, prefix in [('content_shape','request_shape:'),('response_match','response_match:')]:
         for key, total in db.execute('SELECT '+field+',count(*) FROM requests GROUP BY '+field):counts[prefix+key] = total
     for key, condition in [('request_truncated','truncated=1'), ('missing_session','session_id IS NULL'),
@@ -251,9 +290,20 @@ def build_index(original,database,output, *, resume=False):
                     (meta['user_id'],meta['id'],capture.path,capture.offset,capture.length,capture.signature.hexdigest(),json.dumps(meta,ensure_ascii=False)))
                 capture_id=cursor.lastrowid
                 counts['audit_captures']+=1
+                # 正式采集合同保留会话ID和聚合计数，但未导出session_scope；
+                # 不能用缺失字段拒绝真实聚合，也不将单次用户正文当作系统包装。
+                legacy_rollup=int(meta['request_count'])>1 and bool(meta['session_id'])
                 response_aggregate=False
-                for index,(entry,aggregate) in enumerate(entries(capture.response)):
+                for index,(entry,aggregate) in enumerate(entries(capture.response,legacy_rollup=legacy_rollup)):
                     response_aggregate=aggregate
+                    if aggregate and legacy_rollup_item(entry):
+                        recovered=recover_legacy_rollup(entry)
+                        preserve_legacy_rollup(db,capture_id,'response',index,entry,recovered=recovered is not None)
+                        if recovered is None:
+                            counts['unknown_legacy_rollup:response']+=1
+                            continue
+                        counts['recovered_legacy_rollup:response']+=1
+                        entry=recovered
                     digest,_=store_text(db,entry['content'])
                     db.execute('INSERT INTO responses(capture_id,entry_index,request_id,at,content_sha256,metadata) VALUES(?,?,?,?,?,?)',
                         (capture_id,index,entry.get('request_id') if aggregate else meta['request_id'],
@@ -261,8 +311,16 @@ def build_index(original,database,output, *, resume=False):
                          json.dumps({k:v for k,v in entry.items() if k!='content'},ensure_ascii=False)))
                     counts['response_entries']+=1
                 total=0
-                for index,(entry,aggregate) in enumerate(entries(capture.request)):
+                for index,(entry,aggregate) in enumerate(entries(capture.request,legacy_rollup=legacy_rollup)):
                     total+=1
+                    if aggregate and legacy_rollup_item(entry):
+                        recovered=recover_legacy_rollup(entry)
+                        preserve_legacy_rollup(db,capture_id,'request',index,entry,recovered=recovered is not None)
+                        if recovered is None:
+                            counts['unknown_legacy_rollup:request']+=1
+                            continue
+                        counts['recovered_legacy_rollup:request']+=1
+                        entry=recovered
                     body=entry['content']
                     rid=entry.get('request_id') if aggregate else meta['request_id']
                     if not rid:

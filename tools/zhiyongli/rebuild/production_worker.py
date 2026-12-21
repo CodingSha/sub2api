@@ -71,6 +71,8 @@ def freeze(root,source,timeline,job,excluded,*,provisional=False):
         if provisional:
             value['source_complete']=False;value.pop('case_id');value['case_id']=digest(value)
         save(root/'manifest.json',value)
+    if read(root/'manifest.json').get('unknown_legacy_rollup'):
+        raise Incomplete('存在无法证明时间的旧审计聚合条目；保留已冻结来源，暂不调用模型或发布。')
     build_index(root)
 
 
