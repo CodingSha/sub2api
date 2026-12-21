@@ -33,7 +33,8 @@ PRODUCTION_COMPOSE = [PRODUCTION_DIRECTORY+'/'+name for name in (
     'docker-compose.local.yml', 'docker-compose.override.yml',
     'docker-compose.zhiyongli.yml', 'docker-compose.zhiyongli.host.yml')]
 PRODUCTION_ENV = [PRODUCTION_DIRECTORY+'/.env', '/data/zhiyongli/private/compose.env']
-OLD_WORKER = 'sha256:90abd19e29a9ddad933849429d8ab653893bc5fce1c2322c728c11f68e481cb2'
+# 回退目标必须是本次切换前的实际唯一 Worker，而不是更早的历史镜像。
+OLD_WORKER = 'sha256:72eef184399084dde1149675a8ab59ba38a59f72f065a0106fddc3ab0385946e'
 REDIS = 'redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe'
 REPO = Path(__file__).resolve().parents[2]
 ROLLBACK_CHECK = 'tools/zhiyongli/v116_rollback.py'
