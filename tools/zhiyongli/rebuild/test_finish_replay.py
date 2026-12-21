@@ -60,7 +60,7 @@ class FinishReplayTests(unittest.TestCase):
         save(parent/'run-state.json',native)
         save(parent/'request-2.json',json.loads((parent/'request-1.json').read_text()))
         child=self.root/'resumed';child.mkdir()
-        _prepare_recovery(parent,child,1,2,native,False)
+        _prepare_recovery(parent,child,1,2,native,False,False)
         save(child/'implementation-manifest.json',dict(files={}))
         save(child/'run-state.json',dict(native,requests=0,resume_requests=2,cumulative_requests=2,request_receipts={}))
         report=prepare(child,self.root/'replayed-ancestor')

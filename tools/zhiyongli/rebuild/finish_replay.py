@@ -67,7 +67,8 @@ def prepare(parent,target):
     target.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
     with tempfile.TemporaryDirectory(prefix='.finish-replay-',dir=target.parent) as temporary:
         directory=Path(temporary)
-        _prepare_recovery(parent,directory,0,proof['cumulative_requests'],native,True)
+        # 收尾重放重新记录当前程序实现；不把父目录的冻结实现快照当作本次实现。
+        _prepare_recovery(parent,directory,0,proof['cumulative_requests'],native,True,False)
         # 没有新Pi启动；实现摘要明确指向此次程序收尾代码。
         implementation={p.name:file_fingerprint(p)['sha256'] for p in Path(__file__).parent.iterdir()
                         if p.suffix in {'.py','.cjs','.mjs','.json'} and p.is_file()}
