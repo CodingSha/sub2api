@@ -58,3 +58,4 @@ class FirstAdmissionTest(unittest.TestCase):
             self.assertTrue(can_supersede_ticket(old, replacement, '1'))
             old.with_suffix('.claimed').write_text('{}')
             self.assertFalse(can_supersede_ticket(old, replacement, '1'))
+            self.assertFalse(can_supersede_ticket(old, None, '1'))

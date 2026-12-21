@@ -104,6 +104,8 @@ def check_observation(ticket, queue_bytes, row, observation, now):
 
 def can_supersede_ticket(reserved, replacement, job):
     """只允许新绑定明确替代同一作业的未领取旧票据。"""
+    if replacement is None:
+        return False
     try:
         value = json.loads(replacement.read_text())
         if (value.get('job') != job
