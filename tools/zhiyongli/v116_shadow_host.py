@@ -102,6 +102,20 @@ def check_observation(ticket, queue_bytes, row, observation, now):
     return observed, total
 
 
+def can_supersede_ticket(reserved, replacement, job):
+    """只允许新绑定明确替代同一作业的未领取旧票据。"""
+    try:
+        value = json.loads(replacement.read_text())
+        if (value.get('job') != job
+                or value.get('supersedes_ticket_sha256') != hashlib.sha256(reserved.read_bytes()).hexdigest()
+                or reserved.with_suffix('.claimed').exists()
+                or replacement.resolve() == reserved.resolve()):
+            return False
+        return True
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        return False
+
+
 def claim_first_job(path, ticket, queue_bytes, row, observation, now):
     observed, total = check_observation(ticket, queue_bytes, row, observation, now)
     with path.with_suffix('.claimed').open('x') as claim:
@@ -138,9 +152,12 @@ def main():
     row = next((item for item in queue["rows"] if item["job"] == args.job), None)
     if row is None:
         raise ValueError("作业不在当前 v116 队列中")
+    replacement_ticket = json.loads(args.first_job_ticket.read_text()) if args.first_job_ticket else None
     if not args.preflight_only:
         for reserved in (root/'receipts').glob('h-first-*.json'):
-            if json.loads(reserved.read_text()).get('job') == args.job and reserved != args.first_job_ticket:
+            if (json.loads(reserved.read_text()).get('job') == args.job
+                    and reserved != args.first_job_ticket
+                    and not can_supersede_ticket(reserved, args.first_job_ticket, args.job)):
                 parser.error('已预留首件不允许无票、换票或批量启动')
     if (not args.preflight_only and queue.get('source_commit')
             and queue.get('first_model_job') == args.job and not args.first_job_ticket):
@@ -152,7 +169,7 @@ def main():
                 or args.first_job_ticket.resolve().parent != root/'receipts'
                 or not args.preflight_only and (not args.production_observation or args.production_observation.resolve().parent != root/'receipts')):
             parser.error('单次任务仅允许指定隔离环境、核准的检查点和按需裁定')
-        ticket = json.loads(args.first_job_ticket.read_text())
+        ticket = replacement_ticket
         check_first_job(ticket, queue_bytes, row, datetime.now(timezone.utc))
         check_checkout(repo, root, queue, ticket)
     if not args.preflight_only and not allowed_at(datetime.now(timezone.utc)):

@@ -1,9 +1,12 @@
 """首件观察必须覆盖当前生产阶段，不能把准备情况当正式发布。"""
 from datetime import datetime, timedelta
 import hashlib
+import json
+import tempfile
+from pathlib import Path
 import unittest
 
-from .v116_shadow_host import WORKTIME_VERSION, check_observation
+from .v116_shadow_host import WORKTIME_VERSION, can_supersede_ticket, check_observation
 
 
 class FirstAdmissionTest(unittest.TestCase):
@@ -41,3 +44,17 @@ class FirstAdmissionTest(unittest.TestCase):
         for key in ('pending_preparations', 'running_jobs', 'queued_jobs', 'retryable_jobs', 'active_model_requests'):
             with self.assertRaises(ValueError):
                 self.check(now.isoformat(), formal_week_completed=107, formal_week_published=107, **{key:1})
+
+    def test_only_unclaimed_matching_ticket_can_be_superseded(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            old = root/'h-first-old.json'
+            replacement = root/'replacement.json'
+            old.write_text(json.dumps({'job':'1'}))
+            replacement.write_text(json.dumps({
+                'job':'1',
+                'supersedes_ticket_sha256': hashlib.sha256(old.read_bytes()).hexdigest(),
+            }))
+            self.assertTrue(can_supersede_ticket(old, replacement, '1'))
+            old.with_suffix('.claimed').write_text('{}')
+            self.assertFalse(can_supersede_ticket(old, replacement, '1'))
