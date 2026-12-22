@@ -46,6 +46,28 @@ class CollectionTests(unittest.TestCase):
 
 
 class RuntimeTests(unittest.TestCase):
+    def test_launch_uses_resume_prompt_only_for_quality_checkpoints(self):
+        from .quality_rule import VERSION
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);scope=root/'scope';scope.mkdir()
+            runner=ProductionRunner(root,runtime=root,model_config=root/'model.json',model_slot=root/'slot',
+                                    request_limit=100,enforce_window=True)
+            def launch(expected,slot):
+                with patch('subprocess.Popen') as popen:
+                    runner._launch(scope,slot)
+                args=popen.call_args.args[0]
+                self.assertEqual(Path(args[args.index('--contract')+1]).name,expected)
+                self.assertEqual(args[args.index('--enforce-window')+1],'true')
+            with (root/'slot').open('wb') as slot:
+                launch('task_agent_contract.cjs',slot)
+                save(scope/'quality-rule.json',dict(rule_id=VERSION))
+                launch('quality_agent_contract.cjs',slot)
+                save(scope/'resume-parent.json',dict(cumulative_requests=62))
+                launch('quality_agent_resume_contract.cjs',slot)
+                save(scope/'review-plan.json',{})
+                launch('plan_agent_contract.cjs',slot)
+            self.assertEqual(read(scope/'resume-parent.json')['cumulative_requests'],62)
+
     def test_program_tool_failure_stops_instead_of_spending_more_model_requests(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);scope,runner=self.prepare(root)

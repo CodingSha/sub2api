@@ -128,8 +128,14 @@ class ProductionRunner:
 
     def _launch(self,directory,slot):
         from .quality_rule import active
-        contract=('plan_agent_contract.cjs' if (directory/'review-plan.json').exists() else
-                  'quality_agent_contract.cjs' if active(directory) else 'task_agent_contract.cjs')
+        if (directory/'review-plan.json').exists():
+            contract='plan_agent_contract.cjs'
+        elif active(directory):
+            # 只分流有检查点的启动；新作业及既有封口复用仍校验原基础合同。
+            contract=('quality_agent_resume_contract.cjs'
+                      if (directory/'resume-parent.json').exists() or (directory/'task-agent-staged.json').exists()
+                      else 'quality_agent_contract.cjs')
+        else:contract='task_agent_contract.cjs'
         command=[os.environ.get('ZHIYONGLI_NODE') or shutil.which('node') or 'node',
             str(self.repository/'tools/zhiyongli/rebuild/pi_probe.mjs'),'--runtime',str(self.runtime),
             '--model-config',str(self.model_config),'--output',str(directory),
