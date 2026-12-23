@@ -104,7 +104,7 @@ def page(evidence,cursor=0,limit=12,terms=None):
         limitation='仅为来源导航，不是事实引文。control_hint只提示可能的自动控制，不能直接排除或认定本人。应打开完整过程后判断。')
 
 
-def context(evidence,event_id,cursor=0):
+def context(evidence,event_id,cursor=0,*,max_pieces=6,max_bytes=10000,compact=False):
     row=evidence._row(event_id)
     with closing(sqlite3.connect(evidence.directory/'task-index.sqlite')) as db:
         db.row_factory=sqlite3.Row
@@ -133,12 +133,16 @@ def context(evidence,event_id,cursor=0):
         signature=(source['body_sha256'],source['protocol_role'],source['kind'])
         if signature not in seen:selected.append(record['alias']);seen.add(signature)
     pieces=[];index=cursor
-    while index<len(selected) and len(pieces)<6:
+    while index<len(selected) and (max_pieces is None or len(pieces)<max_pieces):
         source=evidence._row(selected[index]);index+=1
         if json.loads(source['metadata'])['restricted']:continue
         group=evidence.edges(selected[index-1],350)
         pending=[dict(record,relation=relation,unread_middle=group['unread_middle']) for record in group['records']]
-        if len(json.dumps(dict(records=[*pieces,*pending]),ensure_ascii=False).encode())>10000:
+        measured=dict(records=[*pieces,*pending])
+        if compact:
+            from .candidate_wire import encode
+            measured=encode(measured)
+        if len(json.dumps(measured,ensure_ascii=False).encode())>max_bytes:
             index-=1;break
         pieces.extend(pending)
     return dict(records=pieces,next_cursor=index if index<len(selected) else None,
