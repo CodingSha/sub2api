@@ -24,6 +24,8 @@ Termius 会话是否连接、终端是否有前台任务属于实时状态。先
 
 ## 智用力生产定位
 
+2026-12-23 18:18:58 按用户确认的收缩首发范围，已仅将唯一Worker更新为 `zhiyongli-worker:v116-stable-20261223`，准确镜像ID `sha256:da52fe12e14daf19dab856a064bb98e9e266142bdd998a0bb96e7562c85b299b`，制品源码 `34ad1cb8f2d906870e2509305293bfd550f9b514`。本版仅修复生产评审续跑提示冲突，不启用未完成A–D的候选编排，不更改评分、模型、预算及执行窗口。主应用0.2.30、PostgreSQL、Redis容器身份保持，866个对照检查点/账簿文件及5张智用力表摘要保持；Worker healthy、调度ready、无暂停或顶层错误。Worker完整Compose在12/21既有六层后追加 `/data/zhiyongli/releases/zhiyongli-v116-stable-20261223/deploy/zhiyongli-v116-stable-20261223/worker.yml`；原有效env不变。原72eef镜像保留且隔离回退核验通过，受控回退入口为 `/data/zhiyongli/release-private/v116-stable-20261223/rollback.py`，本次未实际生产切回。详见[智用力v116首发与生产验收](docs/ZHIYONGLI_V116_STABLE_RELEASE_20261223.md)。下述12/21及更早为历史基线，不能覆盖本条。
+
 2026-12-21 09:50:55仅更新唯一Worker为 `zhiyongli-worker:source-compat-20261221-eee8b4bd3`，准确镜像ID `sha256:72eef184399084dde1149675a8ab59ba38a59f72f065a0106fddc3ab0385946e`，源码 `eee8b4bd3e168f9c06df8440cbef65719a8b0bdf`；17项有效环境、资源与挂载保持，主应用0.2.30、PostgreSQL、Redis的容器ID/镜像/启动时间不变。原任务2490950已通过正式入口登记一次恢复，等待正常夜间窗口，不代表已完成。此次是生产来源兼容补丁，不是v116发布。Worker完整组合必须选择既有 `zhiyongli` profile，并在原五份配置后追加 `/data/zhiyongli/releases/zhiyongli-source-compat-20261221/worker.yml`；继续使用原Worker env，不与主应用组合混用。准确回退镜像及私有快照见[来源兼容补丁发布记录](docs/ZHIYONGLI_SOURCE_COMPAT_RELEASE_20261221.md)。下表为12月8日历史基线，不得据旧镜像覆盖本次更新。
 
 以下为 2026-12-08 已验证的部署基线，后续部署变更应同步更新本节及生产记录：
