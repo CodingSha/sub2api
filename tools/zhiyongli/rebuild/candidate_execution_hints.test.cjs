@@ -16,6 +16,10 @@ try{
  assert(text.includes('累计已发送31/100次'));assert(text.includes('已存导航处置2组'));
  assert(text.includes('未读不能冒称缺证'));assert.equal(hints.afterRead(directory,'save_task_process'),'');
  assert.equal(hints.forPrompt(directory,grading,null),text);
+ const tool={name:'read_task_context',description:'读取真实原文',parameters:{event_id:{type:'string'}}};
+ const decorated=hints.decorate(tool,directory);
+ assert(decorated.description.includes(text));assert.equal(tool.description,'读取真实原文');
+ assert.equal(decorated.parameters,tool.parameters);
  assert.deepEqual(fs.readdirSync(directory).map(n=>[n,fs.readFileSync(path.join(directory,n),'utf8')]),before);
  save('candidate-selection.json',{tasks:[{task_id:'t1',selected:true}],
   counter_checks:['P1','M1','M2','J1','P2'].map(item_code=>({item_code,task_ids:['t1']}))});
@@ -24,6 +28,7 @@ try{
  assert(prompt.includes('item_code仅'+JSON.stringify(codes)));assert(prompt.includes('最多'+codes.length+'项'));
  assert(!codes.includes('E1'));assert(!codes.includes('E2'));
  assert.equal(hints.afterRead(directory,'read_record'),'');
+ assert.equal(hints.decorate(tool,directory),tool);
  assert.equal(hints.forPrompt(directory,grading,'t1'),'');
  save('candidate-policy.json',{version:'zhiyongli-evidence-candidate-20261210.115'});
  assert.equal(hints.afterRead(directory,'read_task_context'),'');assert.equal(hints.forPrompt(directory,grading,null),'');

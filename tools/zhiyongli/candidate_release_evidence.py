@@ -36,17 +36,24 @@ def execution_chain(directory, *, require_provider_tools=False, require_http_bod
                                                    'fact-revision-parent.json', 'review-inheritance.json')):
             raise ValueError('发布证据只接受原生完整执行，不接纳程序重放或修订替身')
         state = load(current/'run-state.json'); ledger = audit(current, persist=False)
-        if (current/'capacity-recovery.json').exists():
+        repair_files=[name for name in ('capacity-recovery.json','hint-recovery.json') if (current/name).exists()]
+        if len(repair_files)>1:
+            raise ValueError('同一原错误不能叠加两种程序恢复')
+        if repair_files:
+            repair_file=repair_files[0]
             if capacity_proof is None:
-                from .rebuild.candidate_capacity_recovery import verify_frozen_recovery
+                if repair_file=='hint-recovery.json':
+                    from .rebuild.candidate_hint_recovery import verify_frozen_recovery
+                else:
+                    from .rebuild.candidate_capacity_recovery import verify_frozen_recovery
                 proof,reservation=verify_frozen_recovery(current)
                 capacity_proof=dict(proof=proof,proof_sha256=digest(proof),
                     continuation_context_id=digest(proof['root_recovery_directory']))
                 files.update(proof['files'])
                 files[str(reservation)]=file_fingerprint(reservation)['sha256']
-            if load(current/'capacity-recovery.json')!=dict(capacity_proof['proof'],sha256=capacity_proof['proof_sha256']):
+            if load(current/repair_file)!=dict(capacity_proof['proof'],sha256=capacity_proof['proof_sha256']):
                 raise ValueError('容量故障恢复证明在继承中漂移')
-            files[str(current/'capacity-recovery.json')]=file_fingerprint(current/'capacity-recovery.json')['sha256']
+            files[str(current/repair_file)]=file_fingerprint(current/repair_file)['sha256']
         capacity=capacity_proof if capacity_proof and str(current)==capacity_proof['proof']['parent'] else None
         capacity_prefix=capacity_proof and str(current)in{r['directory']for r in capacity_proof['proof']['segments']}
         if (current/'transport-recovery.json').exists():

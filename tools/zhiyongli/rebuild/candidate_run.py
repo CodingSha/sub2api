@@ -136,13 +136,16 @@ def execution_summary(output):
                 execution_segments=segments)
 
 
-def continue_case(previous, output, runtime, model_config):
+def continue_case(previous, output, runtime, model_config, *, hint_recovery=False):
     """仅续接已知上下文停止；旧失败、源码、原事实和累计预算全部保留。"""
     previous,output,runtime,model_config=[Path(p).resolve() for p in (previous,output,runtime,model_config)]
     validate_output(output,previous)
     protocol.verify(previous)
     state=protocol.load(previous/'run-state.json')
-    if state.get('state') not in {'context_budget_exhausted','time_budget_exhausted','stage_checkpoint'} or (previous/'submitted.json').exists():
+    if hint_recovery:
+        from .candidate_hint_recovery import verify_failure
+        verify_failure(previous)
+    elif state.get('state') not in {'context_budget_exhausted','time_budget_exhausted','stage_checkpoint'} or (previous/'submitted.json').exists():
         raise ValueError('只允许续接尚未提交的上下文或时限边界，不重跑已完成或其他失败')
     if state['state']=='time_budget_exhausted':
         from .execution import time_boundary
@@ -153,18 +156,23 @@ def continue_case(previous, output, runtime, model_config):
     ledger=audit(previous,persist=False)
     if ledger['unknown_requests'] or ledger['known_failures'] or ledger['issues'] or ledger['cumulative_requests']>=100:
         raise ValueError('原回执未清楚或预算耗尽，禁止续发')
-    source=previous/'implementation/tools/zhiyongli/rebuild'
+    source=Path(__file__).resolve().parent if hint_recovery else previous/'implementation/tools/zhiyongli/rebuild'
     for name,sha in protocol.load(previous/'implementation-manifest.json')['files'].items():
-        if file_fingerprint(source/name)['sha256']!=sha:
+        if file_fingerprint(previous/'implementation/tools/zhiyongli/rebuild'/name)['sha256']!=sha:
             raise ValueError('原冻结实现已变化，禁止恢复')
     output.mkdir(parents=True,mode=0o700)
     save(output/'continuation.json',dict(parent=str(previous),inherited_requests=ledger['cumulative_requests'],
         frozen_implementation_sha256=hashlib.sha256((previous/'implementation-manifest.json').read_bytes()).hexdigest(),
-        reason='候选协调器取消4段上下文截断，评分实现不变，累计上限仍为100'))
+        reason='2238一次提示误拒恢复，原20次及10条错误保留，不采用失败提交' if hint_recovery else
+               '候选协调器取消4段上下文截断，评分实现不变，累计上限仍为100'))
     with local_lock(output.parent/'candidate-model-slot.lock') as slot:
         try:
             original=output/'assessment'
-            recover(previous,original,1,preserve_implementation=True)
+            if hint_recovery:
+                from .candidate_hint_recovery import prepare
+                prepare(previous, original, source)
+            else:
+                recover(previous,original,1,preserve_implementation=True)
             case,initial=phase(original,'candidate_contract.cjs',runtime,model_config,slot,source=source)
             review=output/'review';prepare_review(case,review)
             save(review/'execution-budget.json',dict(case_id=protocol.load(review/'manifest.json')['case_id'],
@@ -179,6 +187,7 @@ def continue_case(previous, output, runtime, model_config):
                 production_import_allowed=False,production_touched=False)
         except Exception as error:
             summary=execution_summary(output)
+            summary['cumulative_requests']=max(ledger['cumulative_requests'],summary['cumulative_requests'])
             receipt=dict(version=protocol.VERSION,state='technical_pending',error_type=type(error).__name__,
                 failure=classify(error,execution_segments=summary['execution_segments']),**summary,production_import_allowed=False,production_touched=False)
             save(output/'acceptance.json',receipt)
@@ -336,13 +345,15 @@ if __name__ == '__main__':
     source.add_argument('--frozen',type=Path)
     source.add_argument('--candidate',type=Path)
     source.add_argument('--resume-case',type=Path)
+    source.add_argument('--resume-hint-error',type=Path)
     parser.add_argument('--previous-review',type=Path)
     for name in ('output','runtime','model-config'):
         parser.add_argument('--'+name, type=Path, required=True)
     args = parser.parse_args()
     if args.candidate and not args.previous_review:
         parser.error('复核修订必须提供--previous-review继承全部已用预算')
-    result=(continue_case(args.resume_case,args.output,args.runtime,args.model_config) if args.resume_case else
+    result=(continue_case(args.resume_hint_error,args.output,args.runtime,args.model_config,hint_recovery=True) if args.resume_hint_error else
+            continue_case(args.resume_case,args.output,args.runtime,args.model_config) if args.resume_case else
             recheck(args.candidate,args.previous_review,args.output,args.runtime,args.model_config) if args.candidate
             else run(args.frozen,args.output,args.runtime,args.model_config))
     print(json.dumps(result,ensure_ascii=False))

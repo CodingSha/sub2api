@@ -23,6 +23,11 @@ function afterRead(directory,name){
  return enabled(directory)&&!fs.existsSync(path.join(directory,'candidate-selection.json'))&&reads.has(name)
   ? selection(directory):'';
 }
+function decorate(tool,directory){
+ const hint=afterRead(directory,tool.name);
+ // 动态工具说明不属于证据读取回执，不能把进度提示拼进已签名的原文结果。
+ return hint?{...tool,description:tool.description+'\n'+hint}:tool;
+}
 function forPrompt(directory,grading,pendingClaim){
  if(!enabled(directory))return '';
  if(!fs.existsSync(path.join(directory,'candidate-selection.json')))return selection(directory);
@@ -33,4 +38,4 @@ function forPrompt(directory,grading,pendingClaim){
  return `当前实际提交批次：task_id=${JSON.stringify(next.task_id)}，item_code仅${JSON.stringify(codes)}，最多${codes.length}项。`
   +'只提交当前枚举，不加入尚未开放的E项、其他任务或已保存项；当前批次完成后按更新枚举继续，其他判据并未删除。';
 }
-module.exports={afterRead,forPrompt};
+module.exports={afterRead,decorate,forPrompt};

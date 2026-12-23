@@ -98,7 +98,7 @@ def _prepare_recovery(parent, target, attempt, used, native, authorized, preserv
     # 隔离候选的显式检查点随累计账簿继承；正常生产目录没有这些文件。
     content += ['candidate-policy.json','source-dispositions.json','candidate-selection.json',
                 'candidate-review-input.json','candidate-review-staged.json','candidate-inventory.json',
-                'prior-source-hints.json','capacity-recovery.json','candidate-resolution-input.json','candidate-resolution-staged.json',
+                'prior-source-hints.json','capacity-recovery.json','hint-recovery.json','candidate-resolution-input.json','candidate-resolution-staged.json',
                 'candidate-resolution-requirements.json','candidate-task-claims.json']
     files={}
     for name in content:
