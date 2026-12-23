@@ -189,7 +189,10 @@ def task_context(evidence, event_id, cursor, scope=None):
     elif scope is not None:
         raise ValueError('旧冻结上下文合同不接受范围参数')
     from .task_index import context
-    result=context(evidence,event_id,cursor)
+    # v116会话导航按实际无损编码容量分页；旧固定六片段造成大量小页请求。
+    # 只改变页面分组，不删除原文、历史背景、特殊标记或后续游标。
+    result=(context(evidence,event_id,cursor,max_pieces=None,max_bytes=20000,compact=True)
+            if page_scoped_review(evidence.directory) else context(evidence,event_id,cursor))
     if cursor:
         return result
     anchor=evidence._row(event_id)
