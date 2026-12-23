@@ -54,11 +54,17 @@ function explicitStage(schema){
 }
 function tools(directory,values){
  if(!enabled(directory))return values;
+ const v116=JSON.parse(fs.readFileSync(path.join(directory,'candidate-policy.json'),'utf8')).version===
+  'zhiyongli-evidence-candidate-20261210.116';
  return values.map(original=>{
   const tool=JSON.parse(JSON.stringify(original));narrowReferences(tool.parameters);
   if(tool.name==='save_task_process')explicitStage(tool.parameters.task.properties.process.items);
   if(tool.name==='revise_unscored_fact')explicitStage(tool.parameters.replacement);
-  if(/^(save_|revise_|freeze_|finish_)/.test(tool.name))tool.description+=
+  if(v116&&['save_task_criteria','save_task_criteria_batch'].includes(tool.name))tool.description+=
+   ' 原文依据scope_refs/behavior_refs/support_refs按各字段Schema选择已交付原文或{fact_id,ref_index}；'
+   +'fact_ids/context_fact_ids只用已保存事实编号字符串。capability_cases内的事实编号字段按Schema使用事实编号字符串或{fact_id,ref_index}，不能填{event_id,span_id}。'
+   +'数组字段必须提交真正的JSON数组，不是序列化后的字符串。原文引用不提交quote，不自行拼写片段编号；需要更窄原句时先补读对应窗口。';
+  else if(/^(save_|revise_|freeze_|finish_)/.test(tool.name))tool.description+=
    ' 引用对象只复制本次已交付的{event_id,span_id}或适用的原始元数据观察，不在引用对象里提交quote，不自行拼写片段编号；需要更窄原句时先补读对应窗口。';
   if(tool.name==='save_task_process'||tool.name==='revise_unscored_fact')tool.description+=
    ' 每条事实给id、text、refs、evidence_stage；本人行为按真实阶段填写，AI或工具处理填agent_execution，平台辅助与历史背景填background，未知填unresolved。subject由程序按来源派生，不能把AI/工具改成本人。';
