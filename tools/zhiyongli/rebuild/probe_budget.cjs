@@ -32,7 +32,7 @@ function resolveBudget(contract,directory){
    inheritedErrors=state.tool_errors||0;
    const repair=contract.toolErrorAllowanceFor?.(directory);
    if(repair!==undefined){
-    const repairVersion=contract.toolErrorRepairVersion||'zhiyongli-attribution-capacity-recovery-20261210.1';
+    const repairVersion=contract.toolErrorRepairVersionFor?.(directory)||contract.toolErrorRepairVersion||'zhiyongli-attribution-capacity-recovery-20261210.1';
     if(repair.version!==repairVersion||!Number.isSafeInteger(repair.corrected_program_tool_errors)
       ||repair.corrected_program_tool_errors<=0||repair.corrected_program_tool_errors>inheritedErrors||!/^[a-f0-9]{64}$/.test(repair.proof_sha256||''))throw new Error('程序容量错误的原生修复证明无效');
     correctedErrors=repair.corrected_program_tool_errors;

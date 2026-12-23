@@ -78,6 +78,35 @@ class RuntimeSnapshotTests(unittest.TestCase):
         self.assertIn(str(missing), result.stderr)
         self.assertFalse((self.root/'next/run-state.json').exists())
 
+    def test_v116_progress_hint_does_not_change_signed_read_receipt(self):
+        from . import candidate_protocol
+        from .evidence import Evidence
+        candidate_protocol.initialize(self.directory)
+        result = self.node('''
+            contract.prepare(directory);
+            const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+            const tool=contract.toolsFor(directory).find(t=>t.name==='read_record');
+            assert(tool.description.includes('持久检查点'));
+            const raw=contract.dispatch('read_record',{event_id:'r1',start:0,max_chars:400},directory);
+            const value=JSON.parse(raw);
+            assert(!value.next_step);
+            contract.expose(directory,{tool_result:raw},1);
+            const files=fs.readdirSync(path.join(directory,'reads'));
+            const matched=files.map(n=>JSON.parse(fs.readFileSync(path.join(directory,'reads',n))))
+                .find(p=>JSON.stringify(p.result)===raw);
+            assert(matched,'实际工具返回必须与读取回执完全一致');
+            const exposure=JSON.parse(fs.readFileSync(path.join(directory,'exposures/request-1.json')));
+            assert(exposure.result_sha256.includes(matched.result_sha256));
+            console.log(raw);
+        ''', contract='candidate_contract.cjs')
+        with self.subTest('实际返回原句仍须通过原有引用校验'):
+            evidence = Evidence(self.directory)
+            try:
+                ref = dict(event_id='r1', span_id=result['spans'][0]['span_id'])
+                self.assertEqual(evidence.cite(ref)['quote'], result['spans'][0]['text'])
+            finally:
+                evidence.close()
+
     def test_actual_tool_reading_attribution_task_and_quality_save(self):
         result = self.node('''
             contract.prepare(directory);

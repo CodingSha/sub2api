@@ -232,11 +232,16 @@ module.exports={...base,tools,sourceBoundary:sourceBoundary+requestBoundary+attr
  deadlinePolicy:'checkpoint_before_request',
  requestIdleTimeout:true,
  carryToolErrors:true,
+ toolErrorRepairVersionFor:directory=>fs.existsSync(path.join(directory,'hint-recovery.json'))
+  ?'zhiyongli-progress-hint-recovery-20261223.1':'zhiyongli-attribution-capacity-recovery-20261210.1',
  toolErrorAllowanceFor:directory=>{
-  if(!fs.existsSync(path.join(directory,'capacity-recovery.json')))return undefined;
-  const source=JSON.parse(fs.readFileSync(path.join(directory,'capacity-recovery.json'),'utf8')).source_directory;
+  const hint=fs.existsSync(path.join(directory,'hint-recovery.json'));
+  if(hint&&fs.existsSync(path.join(directory,'capacity-recovery.json')))throw new Error('同一错误不能叠加两种恢复');
+  const file=hint?'hint-recovery.json':'capacity-recovery.json';
+  if(!fs.existsSync(path.join(directory,file)))return undefined;
+  const source=JSON.parse(fs.readFileSync(path.join(directory,file),'utf8')).source_directory;
   return JSON.parse(execFileSync(process.env.ZHIYONGLI_REBUILD_PYTHON||'python3',
-   ['-B','-m','tools.zhiyongli.rebuild.candidate_capacity_recovery',directory],
+   ['-B','-m',hint?'tools.zhiyongli.rebuild.candidate_hint_recovery':'tools.zhiyongli.rebuild.candidate_capacity_recovery',directory],
    {cwd:path.resolve(source,'../../..'),encoding:'utf8',timeout:60000,maxBuffer:64000,stdio:['ignore','pipe','pipe']}));
  },
  stageFor:directory=>JSON.parse(execFileSync(process.env.ZHIYONGLI_REBUILD_PYTHON||'python3',['-B','-c',
@@ -270,7 +275,7 @@ module.exports={...base,tools,sourceBoundary:sourceBoundary+requestBoundary+attr
     // 两锚点边界不变；在下一HTTP中直接声明可续读的锚点，不等空读取才暴露限制。
     return {...tool,description:tool.description+' 当前两个原文锚点尚未保存，只可续读event_id枚举中的锚点；先保存已核事实或明确不纳入理由，再打开新锚点。',
      parameters:{...tool.parameters,event_id:{...tool.parameters.event_id,enum:pending}}};
-   });
+   }).map(tool=>executionHints.decorate(tool,directory));
   }
   const hasTasks=JSON.parse(fs.readFileSync(chosen)).tasks.some(task=>task.selected);
   const names=new Set(['read_saved_progress','read_saved_task_facts','read_saved_tasks','read_record','search_record_text']);
@@ -340,8 +345,6 @@ module.exports={...base,tools,sourceBoundary:sourceBoundary+requestBoundary+attr
   try{
    const value=JSON.parse(execFileSync(process.env.ZHIYONGLI_REBUILD_PYTHON||'python3',['-B','-m','tools.zhiyongli.rebuild.candidate_agent',directory],{
     cwd:path.join(directory,'implementation'),input:JSON.stringify({operation:ops[name],args:grading.names.includes(name)?{tool_name:name,arguments:args}:args}),encoding:'utf8',timeout:60000,maxBuffer:512000,stdio:['pipe','pipe','pipe']}));
-   const checkpointHint=executionHints.afterRead(directory,name);
-   if(checkpointHint)return JSON.stringify({...value,next_step:(value.next_step||'')+'\n'+checkpointHint});
    // 工具集合更新后，同一模型上下文仍保留旧阶段提示；成功回执必须明确下一步。
    if([...grading.names,'finish_task_claims','freeze_evidence_selection','read_saved_progress'].includes(name)){
     const next=stageInstructions(directory);
