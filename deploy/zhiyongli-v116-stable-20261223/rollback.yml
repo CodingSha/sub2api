@@ -1,0 +1,4 @@
+# 切换前必须核对该标签仍指向 Dockerfile 的准确基镜像。
+services:
+  zhiyongli-worker:
+    image: zhiyongli-worker:source-compat-20261221-eee8b4bd3
