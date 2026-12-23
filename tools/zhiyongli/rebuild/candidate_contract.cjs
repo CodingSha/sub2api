@@ -16,6 +16,7 @@ const array=items=>({type:'array',items,required:true});
 const object=properties=>({type:'object',additionalProperties:false,properties,required:true});
 const integer={type:'integer',minimum:0,required:true};
 const grading=require('./candidate_grading_contract.cjs');
+const executionHints=require('./candidate_execution_hints.cjs');
 const itemSelection=require('./candidate_item_selection.cjs');
 const ref=require('./process_schema.cjs').properties.tasks.items.properties.goal_refs;
 const receipt=(kind,description)=>({...s,pattern:`^(candidate-${kind}-search-[a-f0-9]{64}\\.json|${{task:'T',source:'S',execution:'E'}[kind]}[a-f0-9]{12})$`,description:description+'；也可原样复制同类receipt_handle短编号，三类不能互换'});
@@ -339,6 +340,8 @@ module.exports={...base,tools,sourceBoundary:sourceBoundary+requestBoundary+attr
   try{
    const value=JSON.parse(execFileSync(process.env.ZHIYONGLI_REBUILD_PYTHON||'python3',['-B','-m','tools.zhiyongli.rebuild.candidate_agent',directory],{
     cwd:path.join(directory,'implementation'),input:JSON.stringify({operation:ops[name],args:grading.names.includes(name)?{tool_name:name,arguments:args}:args}),encoding:'utf8',timeout:60000,maxBuffer:512000,stdio:['pipe','pipe','pipe']}));
+   const checkpointHint=executionHints.afterRead(directory,name);
+   if(checkpointHint)return JSON.stringify({...value,next_step:(value.next_step||'')+'\n'+checkpointHint});
    // 工具集合更新后，同一模型上下文仍保留旧阶段提示；成功回执必须明确下一步。
    if([...grading.names,'finish_task_claims','freeze_evidence_selection','read_saved_progress'].includes(name)){
     const next=stageInstructions(directory);
@@ -426,4 +429,11 @@ module.exports.promptFor=directory=>{
   .replace('引用应使用已交付的准确span_id或在记录中唯一的逐字quote','引用对象只用已交付的准确event_id和span_id，不提交quote')
   .replace('也可逐字填写原句。该选择器','若仅核其中一句，只能逐字取自同一片段，不拼接多段。external的source_refs和support_check.refs不能引用本组任何产物记录；先确认来源、正文和标题已在本会话交付。该选择器');
  return prompt+'\n同请求首屏有多个明确锚点时优先read_request_contexts合读。归属核清后立即保存本页已核组的来源处置，引用本页N片段或发生位置，不等深评完成。恢复时先看source_screening.saved_attributions（最多40条，attributions_truncated表示未列全），不重交已存归属。仅为未决疑点和必要原文定向补读，归属不等于导航已处置、原文已读或事实成立。初评、复核和裁定共享100次请求，保留反证与未知。';
+};
+const persistedPromptFor=module.exports.promptFor;
+module.exports.promptFor=directory=>{
+ const prompt=persistedPromptFor(directory);
+ const hint=executionHints.forPrompt(directory,grading,
+  fs.existsSync(path.join(directory,'candidate-selection.json'))?claimTask(directory):null);
+ return hint?prompt+'\n'+hint:prompt;
 };
