@@ -104,7 +104,7 @@ def page(evidence,cursor=0,limit=12,terms=None):
         limitation='仅为来源导航，不是事实引文。control_hint只提示可能的自动控制，不能直接排除或认定本人。应打开完整过程后判断。')
 
 
-def context(evidence,event_id,cursor=0,*,max_pieces=6,max_bytes=10000,compact=False):
+def context(evidence,event_id,cursor=0,*,max_pieces=6,max_bytes=10000,compact=False,stable_order=False):
     row=evidence._row(event_id)
     with closing(sqlite3.connect(evidence.directory/'task-index.sqlite')) as db:
         db.row_factory=sqlite3.Row
@@ -117,7 +117,10 @@ def context(evidence,event_id,cursor=0,*,max_pieces=6,max_bytes=10000,compact=Fa
                 (row['at_epoch']-900,row['at_epoch']+900)).fetchall()
             relation='time_neighbours_unconfirmed'
         # 当前请求一定交付；周边仅是待Pi确认的线索，不能按时间直接合并目标。
-        if not cursor:
+        if stable_order and row['session_id'] is not None:
+            # v116会话页采用固定时序；当前请求仍由候选入口另行交付，不能移动整页游标。
+            pass
+        elif not cursor:
             own=db.execute('SELECT alias,at_epoch,request_row FROM records WHERE request_row=? ORDER BY rowid',
                 (row['request_row'],)).fetchall()
             others=[r for r in rows if r['request_row']!=row['request_row']]
@@ -126,10 +129,12 @@ def context(evidence,event_id,cursor=0,*,max_pieces=6,max_bytes=10000,compact=Fa
             own=db.execute('SELECT alias,at_epoch,request_row FROM records WHERE request_row=? ORDER BY rowid',
                 (row['request_row'],)).fetchall()
             rows=[*own,*[r for r in rows if r['request_row']!=row['request_row']]]
-    selected=[];seen=set()
+    selected=[];seen=set();canonical_anchor=None
     # 重复正文可复用导航，不将不同原文和不同反馈删除。
     for record in rows:
         source=evidence._row(record['alias'])
+        if stable_order and canonical_anchor is None and not json.loads(source['metadata'])['restricted']:
+            canonical_anchor=record['alias']
         signature=(source['body_sha256'],source['protocol_role'],source['kind'])
         if signature not in seen:selected.append(record['alias']);seen.add(signature)
     pieces=[];index=cursor
@@ -145,6 +150,14 @@ def context(evidence,event_id,cursor=0,*,max_pieces=6,max_bytes=10000,compact=Fa
         if len(json.dumps(measured,ensure_ascii=False).encode())>max_bytes:
             index-=1;break
         pieces.extend(pending)
-    return dict(records=pieces,next_cursor=index if index<len(selected) else None,
+    result=dict(records=pieces,next_cursor=index if index<len(selected) else None,
         total_distinct_context_records=len(selected),anchor=evidence.reverse[row['id']],
         limitation='同请求、同会话和时间邻近关系均不自动证明同一任务；长文仅显示首尾，中间可用read_record补读。')
+    if stable_order:
+        identity=dict(case_id=evidence.manifest['case_id'],relation=relation,records=selected)
+        if row['session_id'] is None:identity['anchor']=evidence.reverse[row['id']]
+        result['session_navigation']=dict(
+            id=digest(identity),
+            canonical_anchor=canonical_anchor if row['session_id'] is not None else evidence.reverse[row['id']],
+            anchor_independent=row['session_id'] is not None,cursor=cursor)
+    return result

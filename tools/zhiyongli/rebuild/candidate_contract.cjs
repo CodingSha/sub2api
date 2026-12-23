@@ -431,7 +431,7 @@ module.exports.promptFor=directory=>{
  if(fs.existsSync(path.join(directory,'candidate-selection.json')))return prompt
   .replace('引用应使用已交付的准确span_id或在记录中唯一的逐字quote','引用对象只用已交付的准确event_id和span_id，不提交quote')
   .replace('也可逐字填写原句。该选择器','若仅核其中一句，只能逐字取自同一片段，不拼接多段。external的source_refs和support_check.refs不能引用本组任何产物记录；先确认来源、正文和标题已在本会话交付。该选择器');
- return prompt+'\n同请求首屏有多个明确锚点时优先read_request_contexts合读。归属核清后立即保存本页已核组的来源处置，引用本页N片段或发生位置，不等深评完成。恢复时先看source_screening.saved_attributions（最多40条，attributions_truncated表示未列全），不重交已存归属。仅为未决疑点和必要原文定向补读，归属不等于导航已处置、原文已读或事实成立。初评、复核和裁定共享100次请求，保留反证与未知。';
+ return prompt+'\n同请求首屏有多个明确锚点时优先read_request_contexts合读。scope=session返回的session_navigation.id相同才表示同一导航顺序，不因换锚点从0重遍历。续接先看source_screening.session_navigation的resume_args；它只记录历史首尾导航，不授予当前上下文原文阅读资格，必要事实仍须实际补读。归属核清后立即保存本页已核组的来源处置，引用本页N片段或发生位置，不等深评完成。恢复时先看source_screening.saved_attributions（最多40条，attributions_truncated表示未列全），不重交已存归属。仅为未决疑点和必要原文定向补读，归属不等于导航已处置、原文已读或事实成立。初评、复核和裁定共享100次请求，保留反证与未知。';
 };
 const persistedPromptFor=module.exports.promptFor;
 module.exports.promptFor=directory=>{

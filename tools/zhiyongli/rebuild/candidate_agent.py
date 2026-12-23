@@ -359,6 +359,8 @@ def dispatch(directory, operation, args):
                         pending_delivered_groups=protocol.pending_groups(directory,evidence),
                         unresolved_groups=[key for key,row in protocol.state(directory).items() if row['disposition']=='unresolved'],
                         next_undisposed_cursor=protocol.navigation_resume_cursor(directory,evidence))
+                    if protocol.page_scoped_review(directory):
+                        result['source_screening']['session_navigation']=protocol.session_navigation_progress(directory,evidence)
                     selected_path=directory/'candidate-selection.json'
                     selected=protocol.load(selected_path) if selected_path.exists() else None
                     if selected is None and protocol.page_scoped_review(directory):

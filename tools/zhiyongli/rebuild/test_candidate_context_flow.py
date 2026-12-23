@@ -49,6 +49,81 @@ class ContextFlowTests(unittest.TestCase):
         self.assertEqual({r['event_id']for r in protocol.task_context(self.e,'r1',0)['records']},{'r1','r2','r3','r4'})
         with self.assertRaisesRegex(ValueError,'旧冻结'):protocol.task_context(self.e,'r1',0,'request')
 
+    def test_v116_session_cursor_order_is_independent_of_request_anchor(self):
+        from .task_index import context
+        first=protocol.task_context(self.e,'r1',0,'session')
+        other=protocol.task_context(self.e,'r3',0,'session')
+        self.assertEqual(first['session_navigation'],other['session_navigation'])
+        self.assertEqual(first['session_navigation']['canonical_anchor'],'r1')
+        self.assertTrue(first['session_navigation']['anchor_independent'])
+        navigation=lambda page:[row for row in page['records'] if row.get('relation')=='same_session_navigation']
+        self.assertEqual(navigation(first),navigation(other))
+        # 分页顺序稳定，当前请求的首尾仍按实际锚点单独交付，不把会话视作同一任务。
+        self.assertEqual(other['current_anchor'],'r3')
+        self.assertEqual(other['same_request_responses'],['r4'])
+        expected={row['event_id'] for row in context(self.e,'r3',0,max_pieces=None,max_bytes=20000)['records']}
+        self.assertEqual({row['event_id'] for row in navigation(other)},expected)
+        cursor=0;seen=[]
+        while cursor is not None:
+            a=context(self.e,'r1',cursor,max_pieces=1,stable_order=True)
+            b=context(self.e,'r3',cursor,max_pieces=1,stable_order=True)
+            self.assertEqual(a['records'],b['records']);self.assertEqual(a['next_cursor'],b['next_cursor'])
+            seen.extend(row['event_id'] for row in a['records']);cursor=a['next_cursor']
+        self.assertEqual(set(seen),expected)
+        marker=protocol.load(self.case/protocol.MARKER);marker['version']='zhiyongli-evidence-candidate-20261210.115';save(self.case/protocol.MARKER,marker)
+        legacy=protocol.task_context(self.e,'r3',0,'session')
+        self.assertNotIn('session_navigation',legacy)
+        self.assertEqual(legacy['records'][0]['event_id'],'r3')
+
+    def test_session_navigation_history_is_not_current_context_read_permission(self):
+        save(self.case/'execution-policy.json',dict(require_model_exposure=True))
+        page=candidate_agent.dispatch(self.case,'context',dict(event_id='r3',cursor=0,scope='session'))
+        before=protocol.session_navigation_progress(self.case,self.e)
+        self.assertEqual(before['sessions'],[])
+        self.expose(page)
+        history=protocol.session_navigation_progress(self.case,self.e)
+        self.assertEqual(len(history['sessions']),1)
+        row=history['sessions'][0]
+        self.assertTrue(row['navigation_complete']);self.assertIsNone(row['resume_args'])
+        self.assertEqual(row['canonical_anchor'],'r1')
+        self.assertFalse(history['grants_current_context_read_permission'])
+        # 进度只解释已有真实交付，不制造新的原文读取或暴露回执。
+        paths=lambda:{str(p.relative_to(self.case)):p.read_bytes() for folder in ('reads','exposures') for p in (self.case/folder).glob('*.json')}
+        original=paths();protocol.session_navigation_progress(self.case,self.e)
+        self.assertEqual(paths(),original)
+        progress=candidate_agent.dispatch(self.case,'progress',{})
+        self.assertEqual(progress['source_screening']['session_navigation'],history)
+
+    def test_session_navigation_history_does_not_skip_missing_first_page(self):
+        from .task_index import context
+        save(self.case/'execution-policy.json',dict(require_model_exposure=True))
+        page=context(self.e,'r3',2,max_pieces=1,stable_order=True)
+        result=protocol.record_read(self.case,self.e,'task_context',dict(event_id='r3',cursor=2,scope='session'),page)
+        self.expose(result)
+        row=protocol.session_navigation_progress(self.case,self.e)['sessions'][0]
+        self.assertFalse(row['navigation_complete'])
+        self.assertEqual(row['resume_args'],dict(event_id='r1',cursor=0,scope='session'))
+
+    def test_time_neighbours_do_not_share_anchor_independent_session_cursor(self):
+        original=self.e._row
+        with patch.object(self.e,'_row',side_effect=lambda key:dict(original(key),session_id=None)):
+            first=protocol.task_context(self.e,'r1',0,'session')['session_navigation']
+            other=protocol.task_context(self.e,'r3',0,'session')['session_navigation']
+        self.assertFalse(first['anchor_independent']);self.assertFalse(other['anchor_independent'])
+        self.assertNotEqual(first['id'],other['id']);self.assertEqual(other['canonical_anchor'],'r3')
+
+    def test_session_resume_anchor_does_not_point_to_restricted_source(self):
+        from .task_index import context
+        original=self.e._row
+        def restricted(key):
+            row=dict(original(key))
+            if key=='r1':row['metadata']=json.dumps(dict(json.loads(row['metadata']),restricted=True))
+            return row
+        with patch.object(self.e,'_row',side_effect=restricted):
+            page=context(self.e,'r3',0,stable_order=True)
+        self.assertEqual(page['session_navigation']['canonical_anchor'],'r2')
+        self.assertNotIn('r1',[row['event_id'] for row in page['records']])
+
     def test_pending_navigation_page_can_be_redelivered_but_new_pages_cannot_skip_disposition(self):
         save(self.case/'execution-policy.json',dict(require_model_exposure=True))
         page=protocol.dispatch(self.case,'batch',dict(cursor=0));self.expose(page)

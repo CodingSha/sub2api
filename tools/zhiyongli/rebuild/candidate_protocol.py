@@ -191,7 +191,7 @@ def task_context(evidence, event_id, cursor, scope=None):
     from .task_index import context
     # v116会话导航按实际无损编码容量分页；旧固定六片段造成大量小页请求。
     # 只改变页面分组，不删除原文、历史背景、特殊标记或后续游标。
-    result=(context(evidence,event_id,cursor,max_pieces=None,max_bytes=20000,compact=True)
+    result=(context(evidence,event_id,cursor,max_pieces=None,max_bytes=20000,compact=True,stable_order=True)
             if page_scoped_review(evidence.directory) else context(evidence,event_id,cursor))
     if cursor:
         return result
@@ -210,6 +210,40 @@ def task_context(evidence, event_id, cursor, scope=None):
     result['same_request_responses']=response_ids
     result['limitation']+=' 首屏额外交付锚点与同请求已捕获的响应，包括角色未知的原始输出；关联只由请求位置证明，不自动证明任务完成、本人认可或属于同一目标；其余上下文按原游标定向补读。'
     return result
+
+
+def session_navigation_progress(directory,evidence):
+    """只汇总实际曝光的导航页；跨上下文历史不是当前判断的原文阅读资格。"""
+    sessions={}
+    for path in sorted((Path(directory)/'reads').glob('candidate-task_context-*.json')):
+        proof=load(path);value=proof.get('result',{});navigation=value.get('session_navigation')
+        source=proof.get('input',{});args=source.get('args',{})
+        if (source.get('case_id')!=evidence.manifest['case_id'] or source.get('operation')!='task_context'
+                or args.get('scope')!='session' or not navigation
+                or navigation.get('canonical_anchor') is None
+                or digest(value)!=proof.get('result_sha256') or not evidence._exposed(proof['result_sha256'])):
+            continue
+        cursor=navigation['cursor'];following=value['next_cursor']
+        if (type(cursor) is not int or cursor<0 or cursor!=args.get('cursor')
+                or following is not None and (type(following) is not int or following<=cursor)):
+            continue
+        row=sessions.setdefault(navigation['id'],dict(id=navigation['id'],
+            canonical_anchor=navigation['canonical_anchor'],anchor_independent=navigation['anchor_independent'],pages={}))
+        row['pages'].setdefault(cursor,set()).add(following)
+    result=[]
+    for row in sessions.values():
+        cursor=0
+        while cursor in row['pages'] and len(row['pages'][cursor])==1:
+            cursor=next(iter(row['pages'][cursor]))
+            if cursor is None:break
+        result.append(dict(id=row['id'],canonical_anchor=row['canonical_anchor'],
+            anchor_independent=row['anchor_independent'],delivered_page_count=len(row['pages']),
+            navigation_complete=cursor is None,
+            resume_args=None if cursor is None else dict(event_id=row['canonical_anchor'],cursor=cursor,scope='session')))
+    return dict(sessions=result[:12],total_sessions=len(result),truncated=len(result)>12,
+        grants_current_context_read_permission=False,
+        limitation='仅汇总历史实际交付的会话首尾导航。不同锚点共享同一id才可沿游标续页；时间邻近不合并。'
+                   '导航完整不等于正文全文已读或同一任务成立；新上下文判断仍须实际补读必要原文。')
 
 
 def request_context(evidence, event_id, cursor):
