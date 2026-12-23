@@ -28,14 +28,36 @@ IMAGE = "sha256:49a419512d23d7866cdc5356074f08e24a5242e355e170a9946efe4c6172ae37
 DOCKER = ["sudo", "docker", "--host", "unix:///run/zhiyongli-candidate-docker/docker.sock"]
 
 
+def daytime_ticket(ticket, now):
+    """白天授权只认明确单份、原来源及原100次，不从普通票据推导。"""
+    if ticket.get('scope') != 'v116-daytime-once':
+        return False
+    start, end = (datetime.fromisoformat(ticket[key]) for key in ('start', 'end'))
+    expected = DEFAULT_ROOT/'linux-state/runs'/('job-'+str(ticket['job'])+'-v116-repaired-h')
+    if (ticket.get('daytime_version') != 1 or ticket.get('max_requests') != 100
+            or ticket.get('resource_policy') != 'normal-config-no-local-idle-gate'
+            or ticket.get('terminal_preparation_failures_allowed') is not True
+            or ticket.get('output_root') != str(expected)
+            or not re.fullmatch('[0-9a-f]{64}', ticket.get('source_case_id', ''))
+            or not str(ticket.get('frozen_manifest', '')).startswith(str(DEFAULT_ROOT/'candidate-validation')+'/')
+            or not timedelta(0) < end-start <= timedelta(hours=12)
+            or not start <= now < end):
+        raise ValueError('单次白天许可无效或已到期')
+    return True
+
+
 def check_first_job(ticket, queue_bytes, row, now):
     start, end = (datetime.fromisoformat(ticket[key]) for key in ('start', 'end'))
-    if not start <= now < end - timedelta(hours=1) or not allowed_at(now) or ticket.get('scope') == 'v116-daytime-once':
+    daytime = daytime_ticket(ticket, now)
+    if not start <= now < end - timedelta(hours=1) or not (allowed_at(now) or daytime):
         raise ValueError('不在单次领取窗口')
     if (ticket['queue_sha256'] != hashlib.sha256(queue_bytes).hexdigest()
             or ticket['job'] != row['job'] or ticket['source_sha256'] != row['source_manifest_sha256']
             or row['records'] <= 0 or row['historical_research_requests'] != 0 or row['historical_segments']):
         raise ValueError('单次任务与非空未用来源不符')
+    if daytime and (ticket['source_case_id'] != row['source_case_id']
+                    or ticket['frozen_manifest'] != str(Path(row['frozen_source'])/'manifest.json')):
+        raise ValueError('白天许可未绑定原冻结来源')
 
 
 def check_checkout(repo, root, queue, ticket):
@@ -92,12 +114,20 @@ def check_observation(ticket, queue_bytes, row, observation, now):
         if not required or due_round('week', week, end, sampled, worktime=True) != required:
             raise ValueError('生产观察未覆盖当前准备轮次')
         completed = [observation.get(f'round{required}_completed')]
+    daytime = daytime_ticket(ticket, now)
+    if daytime:
+        pending = observation.get('pending_preparations')
+        if (type(pending) is not int or pending < 0
+                or observation.get('terminal_preparation_failures') != pending
+                or observation.get('nonterminal_pending_preparations') != 0):
+            raise ValueError('未完成生产准备并非已核清的终态失败')
     if (observation.get('week_start') != week.isoformat()
             or observation.get('scope_version') != WORKTIME_VERSION
             or observation.get('worker_healthy') is not True or observation.get('schedule') != 'ready'
-            or type(total) is not int or total <= 0 or any(type(n) is not int or n != total for n in completed)
+            or type(total) is not int or total <= 0 or (not daytime and any(type(n) is not int or n != total for n in completed))
             or any(type(observation.get(key)) is not int or observation[key] != 0
-                   for key in ('pending_preparations', 'running_jobs', 'queued_jobs', 'retryable_jobs', 'active_model_requests'))):
+                   for key in (('running_jobs', 'queued_jobs', 'retryable_jobs', 'active_model_requests') if daytime else
+                               ('pending_preparations', 'running_jobs', 'queued_jobs', 'retryable_jobs', 'active_model_requests')))):
         raise ValueError('生产尚未完成或缺少无竞争证明')
     return observed, total
 
@@ -108,8 +138,14 @@ def can_supersede_ticket(reserved, replacement, job):
         return False
     try:
         value = json.loads(replacement.read_text())
+        superseded = {value.get('supersedes_ticket_sha256')}
+        if value.get('scope') == 'v116-daytime-once':
+            previous = json.loads(reserved.read_text())
+            if previous.get('source_sha256') != value.get('source_sha256'):
+                return False
+            superseded.update(value.get('supersedes_unclaimed_ticket_sha256s', []))
         if (value.get('job') != job
-                or value.get('supersedes_ticket_sha256') != hashlib.sha256(reserved.read_bytes()).hexdigest()
+                or hashlib.sha256(reserved.read_bytes()).hexdigest() not in superseded
                 or reserved.with_suffix('.claimed').exists()
                 or replacement.resolve() == reserved.resolve()):
             return False
@@ -174,7 +210,8 @@ def main():
         ticket = replacement_ticket
         check_first_job(ticket, queue_bytes, row, datetime.now(timezone.utc))
         check_checkout(repo, root, queue, ticket)
-    if not args.preflight_only and not allowed_at(datetime.now(timezone.utc)):
+    if not args.preflight_only and not (allowed_at(datetime.now(timezone.utc))
+            or args.first_job_ticket and daytime_ticket(ticket, datetime.now(timezone.utc))):
         raise ValueError('当前不在模型执行窗口')
     volume = plistlib.loads(subprocess.check_output(["diskutil", "info", "-plist", "/Volumes/Gary SSD 1T"]))
     if volume.get("VolumeUUID", "").upper() != "D5E8BEBA-511B-4B30-855E-2A2BD54A30B2" or not os.access(root, os.W_OK):
@@ -223,6 +260,8 @@ def main():
         "--mount", "type=bind,src=" + str(root / "tmp/container") + ",dst=" + str(root / "tmp/container"),
     ]
     command.extend(legacy_source_mount(root, frozen, json.loads((frozen/'manifest.json').read_text())))
+    if args.first_job_ticket and daytime_ticket(ticket, datetime.now(timezone.utc)):
+        command.extend(['--env', 'V116_DAYTIME_TICKET='+str(args.first_job_ticket.resolve())])
     if not args.preflight_only:
         command.extend([
             "--mount", "type=bind,src=" + str(root / "cache") + ",dst=" + str(root / "cache"),

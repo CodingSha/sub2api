@@ -8,6 +8,7 @@ import {resolveBudget,guardOutputBudget,guardElapsedBudget,outputTokens,effectiv
 import nativeEvents from './native_events.cjs';
 import {idleGuard} from './probe_transport.cjs';
 import bootstrapWindow from './bootstrap_window.cjs';
+import candidateWindow from './candidate_window.cjs';
 import {loadout,scopeLoadout} from './probe_tool_registry.cjs';
 import {guardStage} from './probe_stage.cjs';
 import {argumentGuard} from './probe_tool_arguments.cjs';
@@ -122,7 +123,9 @@ try {
     onPayload: payload => {
       if(options['enforce-window']==='true'){
         const now=new Date(Date.now()+8*3600000),day=now.getUTCDay(),hour=now.getUTCHours();
-        const denied = day!==0&&day!==6&&hour>=9&&hour<23&&!bootstrapWindow.allowed(options['state-root'],root);
+        const ticket = options['candidate-window-ticket'];
+        const denied = ticket ? !candidateWindow.allowed(ticket,options['state-root'],root)
+          : day!==0&&day!==6&&hour>=9&&hour<23&&!bootstrapWindow.allowed(options['state-root'],root);
         if(denied||['pause-new-requests','control/stopping'].some(name=>fs.existsSync(path.join(options['state-root'],name)))){
           state.stop_cause='window_paused';throw new Error('当前停止发送新请求，已有检查点保留');
         }
