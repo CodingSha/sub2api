@@ -1,5 +1,7 @@
 # AIHub应用版本恢复
 
+> **历史归档，不是当前运行手册。** 本文保留当时的事实、失败和验收边界；“当前/最新/进行中”、临时许可与发布条件均属当时快照，不自动延续。当前状态及有效入口见[智用力总览](ZHIYONGLI_CURRENT.md)，分类见[文档与产物索引](ZHIYONGLI_DOCUMENT_INDEX.md)。不要按本文重启、补跑或清理生产。
+
 ## 问题与根因
 
 用户12/2反馈生产仪表盘侧栏显示`vzhiyongli-runtime-fix-20261202`。实际生产二进制`-version`和`/api/v1/settings/public`均返回模块补丁标识。源码`backend/cmd/server/VERSION`未被改写，仍为`0.2.25`；`feature-zhiyongli`在`37c298fb2`已合入上游0.2.25。本次错误来自临时Go构建参数覆盖`main.Version`，不是页面自行选择了镜像标签。

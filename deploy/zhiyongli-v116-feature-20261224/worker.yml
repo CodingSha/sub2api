@@ -1,0 +1,3 @@
+services:
+  zhiyongli-worker:
+    image: zhiyongli-worker:v116-feature-20261224

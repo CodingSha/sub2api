@@ -31,80 +31,30 @@
 
 Termius 会话是否连接、终端是否有前台任务属于实时状态。先观察，不能照搬旧交接里的元素编号、Shell 提示符或前台进程描述。
 
-## 智用力生产定位
+## 智用力当前状态与发布入口
 
-以下为 2026-12-08 已验证的部署基线，后续部署变更应同步更新本节及生产记录：
-
-| 对象 | 配置 |
-| --- | --- |
-| Compose 项目 | `deploy` |
-| 唯一评审 Worker 容器 | `deploy-zhiyongli-worker-1` |
-| 持久状态目录 | `/data/zhiyongli/state/pmje24` |
-| 容器内对应状态目录 | `/state` |
-| 发布制品根目录 | `/data/zhiyongli/releases` |
-| 私有配置与备份根目录 | `/data/zhiyongli/release-private` |
-| 本轮操作包 | `/data/zhiyongli/releases/zhiyongli-worktime-20261201` |
-| 最新统一发布与修复包 | `/data/zhiyongli/releases/aihub-20261203` |
-| 周评发布兼容修复包 | `/data/zhiyongli/releases/zhiyongli-publication-20261205` |
-| 清理机制发布包 | `/data/zhiyongli/releases/zhiyongli-retention-20261202` |
-| 应用版本恢复包 | `/data/zhiyongli/releases/zhiyongli-version-20261202` |
-| 评审方案分层发布包 | `/data/zhiyongli/releases/zhiyongli-plan-20261202` |
-| 当前主应用镜像 | `sub2api:0.2.30-audit-bc86070fd`（运行标签`sub2api-local:latest`） |
-| 当前Worker镜像 | `zhiyongli-worker:process-20261205-publication-b9ec0a394` |
-| 当前主应用env | 既有完整Compose的有效环境，见下述2026-12-18记录 |
-| 当前Worker env | 保持本次发布前运行容器；私有快照在`aihub-audit-20261218/containers-prepublish.json` |
-| 本次应用升级包 | `/data/zhiyongli/releases/aihub-audit-20261218` |
-
-通过已连接的生产终端执行下列已验证观察命令：
-
-```sh
-sudo -n python3 /data/zhiyongli/releases/zhiyongli-worktime-20261201/observe.py
-```
-
-这个命令读取状态并保存脱敏观察快照，不启动或重启评审。生产操作包版本变化后，以最新生产记录中的实际路径更新入口。状态 JSON 中的 `/state/...` 在宿主机须映射为 `/data/zhiyongli/state/pmje24/...`。
-
-现有生产 Compose 组合包含原应用及附加覆盖配置，不能把仓库中的单个 Compose 示例当成完整生产组合。部署细节、镜像摘要、配置位置和回退记录见 [生产发布记录](docs/ZHIYONGLI_PRODUCTION_RELEASE_20261201.md)。凭据值、DSN、Token、员工原文和数据库备份不写入本文件或其他可提交文档。
+- 当前状态、运行手册和待办统一见 [智用力总览](docs/ZHIYONGLI_CURRENT.md)；阶段梳理见 [12月24日梳理记录](docs/ZHIYONGLI_PHASE_REVIEW_20261224.md)，历史文档分类见 [文档索引](docs/ZHIYONGLI_DOCUMENT_INDEX.md)。不要再把历次验收进度堆叠到本文件。
+- 正式源码唯一分支为 `feature-zhiyongli`。候选可在 `codex/` 分支开发；必须先合入、提交推送并用 `git ls-remote`核对，再从干净提交构建。只改Worker时仅更新唯一Worker，绝不顺带部署未验收候选或主应用。
+- 唯一Worker `deploy-zhiyongli-worker-1`，Compose项目 `deploy`，宿主状态 `/data/zhiyongli/state/pmje24` 对应容器 `/state`。发布包在 `/data/zhiyongli/releases`，私有配置与备份在 `/data/zhiyongli/release-private`。不得换空状态卷、重置账簿或删除历史PMJE成绩。
+- AIHub主应用仍为0.2.30，来源提交 `bc86070fd8dc3fe3f5622bd065f2617d11050148`。主应用与Worker的完整Compose组合及env不同，不能混用；以运行容器标签、逐键有效配置和最新回执为准，不套用旧env文件名。
+- 12月23日已发布的是最小v116续跑提示修复，完整“初评—独立复核—裁定”候选仍未验收；两者不可混称。镜像、源码及回退以最新发布回执为准，健康不等于全部人员出分。
 
 ## 应用构建与版本边界
 
-- 智用力是同一AIHub应用中的模块，任何修改不得覆盖sub2api应用版本、共享品牌、原有页面或服务行为。当前上游应用版本以`backend/cmd/server/VERSION`为准；智用力规则、Worker版本和镜像标签均不能写入`main.Version`或页面版本字段。
-- 生产应用必须先在`feature-zhiyongli`提交并推送，再从该分支干净源码构建。使用`python3 tools/zhiyongli/build_app.py --output <本轮制品目录> --cache <Go缓存目录>`，直接嵌入源码VERSION，记录真实提交及前端文件摘要；不再临时编造Go版本参数。重型制品与缓存按SSD规则存放。
-- 使用`deploy/zhiyongli-process-20261130/Dockerfile.app`封装时，传入清单中的`APP_VERSION`与`APP_COMMIT`；镜像构建必须核对二进制实际版本和提交，OCI标签同步真实源码信息。已有前端没有变更时保留原嵌入文件，发布前核对摘要一致。
-- 只有Worker变更时只更新唯一Worker。主应用确需更新时，保留完整Compose配置、当前Worker、数据服务与评审状态，发布后同时验证二进制、版本接口和实际页面显示，不能只检查容器healthy。
+- 智用力是AIHub模块；规则、Worker或v116标识不得覆盖 `backend/cmd/server/VERSION`、`main.Version`、应用品牌或页面版本。
+- 主应用确需更新时，从 `feature-zhiyongli` 已推送干净提交运行 `python3 tools/zhiyongli/build_app.py --output <SSD制品目录> --cache <SSD缓存目录>`；保留原前端资产，记录源码提交与摘要，核验二进制、公开版本接口及实际页面。
+- Worker增量镜像须固定准确基镜像、明确复制文件白名单、保存源码与继承层清单；不能用独立分支标签或整个未验收候选目录替换正式制品。回退保留原准确镜像及完整Compose，不回滚数据库或历史报告。
 
 ## 当前评审配置与调度
 
-2026-12-18 15:46已仅发布主应用0.2.30与审计索引，来源提交`bc86070fd8dc3fe3f5622bd065f2617d11050148`；二进制、公开版本接口及正式域名页面已核验。Worker、PostgreSQL、Redis完整ID、镜像摘要和启动时间与本次发布前一致，均healthy；未发起评审、重跑或重置预算。实际完整Compose为`/data/sub2api/deploy`下local、override、zhiyongli、zhiyongli.host四份配置，使用该目录`.env`及`/data/zhiyongli/private/compose.env`；不得直接套用历史runtime env或补加本次有效组合中没有的配置层。当前Worker虽沿用原标签，实际镜像摘要为`sha256:90abd19e29a9ddad933849429d8ab653893bc5fce1c2322c728c11f68e481cb2`，禁止按旧摘要重建。发布回执、只读查询抽样、真实页面验收及尚未完成的切换后Env逐键核对见[0.2.30与审计页联合发布记录](docs/SUB2API_AUDIT_PAGE_FIX_20261218.md)。
-
-2026-12-08 15:25已仅更新主应用至上游0.2.28，来源提交`f4dddd584`；实际二进制、公开接口与Chrome页面版本一致。唯一Worker、PostgreSQL、Redis未重建，3574个评审状态/配置文件及5张智用力表内容摘要保持；模型、评分、预算、检查点和执行窗口不变。本地优化分支及105个原修改文件保持，候选流程未带入生产。主应用与Worker当前env分别登记于上表，不要混用。详见[0.2.28升级与生产验收](docs/SUB2API_UPGRADE_20261208.md)。下述12/5及更早发布为历史记录。
-
-2026-12-05 20:47仅更新唯一Worker，源码提交`b9ec0a394`，修复复合事实的触发引用混入工具回执及发布上下文含NUL字符导致的报告接入失败。20:48原作业2222、2235分别取得Run1706、1707并发布，新增模型请求0，原评分、证据和请求用量保留。20:49数据库实查本周107/107作业完成、107份正式报告published，其中59份有总分、48份观察说明，失败/运行/排队均0；20:50核验Worker健康、调度ready、无暂停及顶层错误。主应用、PostgreSQL及Redis容器保持；当前镜像/env以上表为准。正式报告按人完成即发布，不统一等待周一；本周交付截止仍为12/7 08:00。详见[周评发布修复与验收](docs/ZHIYONGLI_PUBLICATION_FIX_20261205.md)。下述12/3及更早操作为历史记录。
-
-2026-12-03已统一发布sub2api 0.2.27与执行依赖/恢复修复，来源提交`6338c1180`。页面、版本接口、二进制及唯一Worker核验通过，数据库与Redis未重建，原事实、分数、请求用量和检查点保持。56个有来源的第三轮失败作业已登记一次受控恢复，token为`runtime-fix-20261203-6338c1180`，最初等待12/3 23:00原执行窗口。用户随后明确要求即时处理，13:48仅更新唯一Worker至`9a76b659f`，启用精确限定这56个第三轮原作业的一次性白天许可，22:55失效且完成提前收回；49个已完成零来源不重跑。13:50已实查原作业107的第5次执行有19个新模型请求与19份HTTP回执，high、继承6次用量、累计预算100；不是56人已经重新完成。今晚23:00今日增量仍正常接入，详见[单次白天续跑](docs/ZHIYONGLI_DAYTIME_RECOVERY_20261203.md)。真实失败检查点的初始化及目录读取预检通过，新增模型请求0。详见[统一发布与恢复登记](docs/ZHIYONGLI_UPGRADE_RELEASE_20261203.md)。下述12/2部署为历史记录，当前镜像和env以上表为准。
-
-2026-12-02 17:36:45已发布评审方案分层能力，17:42:48独立核验完成。源码提交`df8383111`，应用版本仍为`0.2.25`；只更新主应用与唯一Worker，PostgreSQL和Redis容器保持。未设置新方案选择及生效周，当前仍执行PMJE。103份准备报告、5份程序收尾、队列、日历、调度和请求记录数量保持。详见[分层能力生产发布](docs/ZHIYONGLI_PLAN_RELEASE_20261202.md)。
-
-2026-12-02应用补丁构建曾错误将智用力补丁标识写入应用版本。现已从`feature-zhiyongli`提交`5f8f074ab`构建并正常更新主应用，二进制、公开版本接口、实际Chrome仪表盘及版本详情均恢复`0.2.25`；上游提示`0.2.26`为原有更新信息，本次未升级。当前镜像/env以上表为准。保留192个原前端文件，没有修改后端业务代码、依赖或数据库结构，唯一Worker及数据服务保持。详见[应用版本恢复记录](docs/ZHIYONGLI_APP_VERSION_FIX_20261202.md)。
-
-2026-12-02已仅更新唯一Worker的自动清理版本，当时env为`runtime-retention.env`；原完整Compose与共享日历层后追加`/data/zhiyongli/releases/zhiyongli-retention-20261202/retention.yml`，只设置Worker日志20MiB×3轮转。该次应用、PostgreSQL和Redis未更新。清理在允许窗口的任务之间执行，仅回收当前范围内已完成、被替代且无引用的准备目录和无快照引用的缓存；保留正式周/月、最新准备、待续任务及递归恢复依赖，不按昨天整目录删除。最新状态在`/state/retention-status.json`，明细回执在`/state/maintenance/retention/`保留30天。不得绕过worker/model锁或执行全局Docker清理。详见[数据清理与生产验收](docs/ZHIYONGLI_RETENTION_20261202.md)。
-
-2026-12-02 10:30已更新应用与唯一Worker的夜间故障修复镜像，当时env为`runtime-fix.env`；后续Worker清理版以上表为准。5人程序收尾已接入，第2轮准备103/103完成（50有来源、53零来源），不是103份正式周报告。模型、高推理强度、100次累计上限、评分规则与执行窗口不变；零来源新周期由程序出无数据说明，模型请求0次。详情见[夜间故障修复与验收](docs/ZHIYONGLI_NIGHT_FAILURE_FIX_20261202.md)。下段12/1制品为历史切换记录，不能覆盖本段当前部署。
-
-2026-12-01 16:03 +08:00已切换工作时段合同，调度version4；16:27已追加核验的2027官方日历与共享配置层。17:05将主应用更新为`sub2api:zhiyongli-feature-6204d61b6`，当前env为`/data/zhiyongli/release-private/pmje24-20261201/runtime-menu.env`。Worker仍为`zhiyongli-worker:process-20261201-worktime`，容器未重建；评分、调度、队列与日历均保持。范围证据见[工作时段记录](docs/ZHIYONGLI_WORKTIME_CUTOVER_20261201.md)，当前制品和发布边界见[分支与菜单发布记录](docs/ZHIYONGLI_FEATURE_RELEASE_20261201.md)。
-
-智用力源码已归并并推送至`feature-zhiyongli`。菜单试用名单为`liyu`、`shasp`、`liuwb`，按用户名或邮箱本地段识别；三人显示个人入口，同时具备`admin`角色才显示管理入口。2026-12-01发布前核验`liuwb`为普通用户，因此当前只显示个人入口，本次没有提升任何账号角色。入口实现为`frontend/src/features/zhiyongli/menuAccess.ts`及`AppSidebar.vue`，不替代后端权限校验。
-
-- 底座固定 **Pi 1.6.1**；评审模型固定 **`deepseek-v4.1-flash-local`**，实际请求的推理强度为 **`high`**。
-- 保留 PMJE 四维，权重 **25% / 30% / 20% / 25%**，八子项、24 个质量判据。模型判断具体质量并引用证据，程序计算分项、维度、总分和评级。整维缺证不补零，四维齐备才出总分。
-- 唯一 Worker、唯一模型执行槽、顺序处理；资源为 **1 CPU、2 GiB、PID48、UID/GID1000、只读根目录**。当前正式执行器每作业累计请求预算上限为 100，已用预算和检查点不因换目录或恢复而清零。
-- 成功冻结且来源记录为0的新周期不进入Pi，使用`source_empty`程序完成证明，不生成分数或评级。工具执行超时等程序故障停止自动模型重试；不得直接提高预算掩盖故障。
-- 所有时刻使用 **Asia/Shanghai**。工作日 **23:00—次日09:00**、周末全天为可执行窗口；窗口开放后有待办就处理，无待办则待命。09:00 起停止发送新的模型请求，保留检查点，后续窗口续跑。
-- 周准备按本周实际法定工作日逐日23:00增量接入，首个法定工作日23:00启动；空周不生成数值评分。最后法定工作日23:00起即可正式评审并自动发布，利用周末完成剩余人员；截止为下一有工作日的周首个法定工作日08:00。本周对应12/7 08:00。错过轮次合并至最近轮次，未完成作业按原检查点继续。
-- 月准备为最后法定工作日前的最近周六00:00及最后法定工作日23:00，保留完整自然月封口；次月首个法定工作日交付月总分与评级。月评与周评采用同一工作时段合同。
-- 用户页及管理结果页只保留周评分和月评级。首个正式周周期从 `2026-11-30` 开始，首个月周期从 `2026-12-01` 开始；本次没有补评11月或导入本机验收成绩。
-- 自动调度与检查点驱动流程运行。首次发布可按用户要求做有限的运行观察；人工持续盯守或逐人修补不作为常态运行前提。
-
-调度与窗口的实现入口：`tools/zhiyongli/rebuild/preparation_cadence.py`、`execution_window.py`、`production_worker.py`。临时白天许可的实际准入由 `bootstrap_window.py`、`bootstrap_window.cjs` 共同校验；某次白天补跑的授权不自动变成以后白天运行的长期授权。
+- Pi **1.6.1**；模型 **deepseek-v4.1-flash-local**，实际推理 **high**；不要求共享Local空闲。
+- PMJE四维 **25/30/20/25**、八子项、24判据；模型判断并引用证据，程序精确计算。整维缺证不补零，四维齐备才出总分；技术失败不伪装为缺证。
+- 唯一Worker、单模型槽、顺序处理；**1 CPU、2 GiB、PID48、UID/GID1000、只读根**。每作业累计请求最多 **100**，恢复或换目录不清零，禁止绕过耗尽预算。
+- 成功冻结且零来源的新周期由 `source_empty` 程序完成，模型请求0，不生成数值分或评级。程序故障停止自动重试，不用加预算掩盖故障。
+- Asia/Shanghai：工作日 **23:00—次日09:00**、周末全天执行；窗口关闭停止新请求并保留检查点。白天一次许可不延续成永久授权。
+- 每法定工作日23:00增量准备，无日分；最后法定工作日23:00起正式周评，按人完成即发布；截止为下一有工作日的工作周首个法定工作日08:00。月准备与完整自然月封口沿现有合同，次月首个法定工作日交付。
+- 首个正式周起点2026-11-30、首个月2026-12-01；不补评11月或导入本机验收成绩。周/月报告自动调度，常态运行不能依赖人工逐人修补。
+- 自动清理只在Worker/模型锁保护下回收无引用的已替代数据；保留正式周期、最新准备、全部待续及递归恢复依赖。最新回执 `/state/retention-status.json`、明细 `/state/maintenance/retention/`。禁止全局Docker清理。
 
 ## 取数与调度合同（2026-12-01已生产生效）
 

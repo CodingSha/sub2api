@@ -107,6 +107,16 @@ def freeze_period(timeline,source,directory,user_id,start,end,excluded_service_k
         excluded=db.execute('''SELECT count(*) FROM origin.requests r JOIN origin.captures c ON c.id=r.capture_id
             WHERE r.user_id=? AND r.at_epoch>=? AND r.at_epoch<? AND CAST(json_extract(c.metadata,'$.api_key_id') AS INTEGER)
             IN ('''+placeholders+')',(user_id,a.timestamp(),b.timestamp(),*keys)).fetchone()[0]
+        # 未知历史成员不能按同一会话或邻近条目猜时间。只排除已确认的服务Key和其他人员。
+        unknown_legacy=None
+        if db.execute("SELECT 1 FROM origin.sqlite_master WHERE type='table' AND name='unknown_legacy_rollup'").fetchone():
+            rows_without_time=[tuple(row) for row in db.execute('''
+                SELECT c.sha256,k.side,k.entry_index,k.content_sha256
+                FROM origin.unknown_legacy_rollup k JOIN origin.captures c ON c.id=k.capture_id
+                WHERE c.user_id=? AND coalesce(CAST(json_extract(c.metadata,'$.api_key_id') AS INTEGER),0)
+                NOT IN ('''+placeholders+''') ORDER BY c.id,k.side,k.entry_index''',(user_id,*keys))]
+            if rows_without_time:
+                unknown_legacy=dict(count=len(rows_without_time),entries_sha256=digest(rows_without_time))
         context_only=set()
         if worktime_scope is not None:
             from .worktime import contains
@@ -145,6 +155,10 @@ def freeze_period(timeline,source,directory,user_id,start,end,excluded_service_k
     if worktime_scope is not None:
         value['period']['worktime_scope']=worktime_scope
         value['limitation']='仅法定工作时段审计请求；历史重传只作背景。captured_at为请求记录时刻，不证明每条消息真实发生时刻。'
+    if unknown_legacy:
+        value['source_complete']=False
+        value['unknown_legacy_rollup']=unknown_legacy
+        value['limitation']+='存在无可证时间的原始聚合条目，可能落在本期；不作可评分证据，期间来源未核全。'
     if interaction_policy is not None:
         if interaction_policy!=INTERACTION_POLICY:raise ValueError('未登记的问答来源合同')
         value['interaction_policy']=interaction_policy

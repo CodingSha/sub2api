@@ -1,0 +1,4 @@
+# 必须核对该标签仍指向Dockerfile的准确基层，不恢复状态或数据库。
+services:
+  zhiyongli-worker:
+    image: zhiyongli-worker:v116-stable-20261223

@@ -1,0 +1,3 @@
+services:
+  zhiyongli-worker:
+    image: zhiyongli-worker:v116-stable-20261223

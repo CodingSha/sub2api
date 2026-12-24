@@ -1,5 +1,7 @@
 # 智用力2.1发布与回退
 
+> **历史制品模板。** 旧封口时刻、80次预算及“尚未发布”仅描述当时阶段，不是当前合同。当前唯一入口见[智用力总览](../../docs/ZHIYONGLI_CURRENT.md)；不得用本包示例覆盖现网完整Compose或重跑旧任务。
+
 本目录仅准备发布审查，当前全员周一09点容量门槛仍未证明，不可直接按全员SLA放行；实测与限制见docs/ZHIYONGLI_RELEASE_READINESS_20261130.md。实际制品摘要与验收结果以最终交付清单为准。规则`pmje24-task-quality-20261130.1`，报告`zhiyongli-process-report-20261129.3`，Pi1.6.1，固定模型`deepseek-v4.1-flash-local/high`。
 
 ## 切换范围

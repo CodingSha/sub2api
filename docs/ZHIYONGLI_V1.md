@@ -1,10 +1,12 @@
 # 智用力首版开发与验收记录
 
+> **历史归档，不是当前运行手册。** 本文保留当时的事实、失败和验收边界；“当前/最新/进行中”、临时许可与发布条件均属当时快照，不自动延续。当前状态及有效入口见[智用力总览](ZHIYONGLI_CURRENT.md)，分类见[文档与产物索引](ZHIYONGLI_DOCUMENT_INDEX.md)。不要按本文重启、补跑或清理生产。
+
 当前规则以[评分规则手册1.6](ZHIYONGLI_SCORING_RULES_V1_6.md)为准，默认规则页为`/zhiyongli/rules`。按固定判据结合上下文综合判断，周不设任务数门槛，月沿用至少3个同版正式周评。以下1.3、旧任务数与日期门槛为当时实现快照，仅用于历史追溯；不作为当前评审要求。历史报告继续打开其实际规则版本。
 
-更新日期：2026-11-09。当前源码采用[规则1.5](ZHIYONGLI_SCORING_RULES_V1_5.md)：取消周任务数门槛，保留来源完成、四维可评及无关键未决；月至少3个同版正式周评和025汇总沿用。截断按请求和回复分别定位，目标阅读合同随新批次冻结。生产自动采集与自动目标识别链路尚未接通，未部署；验证范围见[本轮记录](../outputs/zhiyongli-goal-policy-20261109/report.md)。下文1.3/1.4为历史验收，不代表当前门槛。
+更新日期：2026-11-09。当前源码采用[规则1.5](ZHIYONGLI_SCORING_RULES_V1_5.md)：取消周任务数门槛，保留来源完成、四维可评及无关键未决；月至少3个同版正式周评和025汇总沿用。截断按请求和回复分别定位，目标阅读合同随新批次冻结。生产自动采集与自动目标识别链路尚未接通，未部署；验证范围见本轮记录（历史引用缺件：`../outputs/zhiyongli-goal-policy-20261109/report.md`；不能作为现存验收证据）。下文1.3/1.4为历史验收，不代表当前门槛。
 
-新导出资格默认使用1.5：`python3 tools/zhiyongli/qualify_results.py --help`查看参数；显式`--rules-version 1.4`保留历史资格。目标定义、局部可评及来源缺失处理见[71号决定](../research/ai-usage-assessment/71-goal-identification-and-evidence-policy-20261109.md)。旧冻结结果不自动改分，重新导入必须形成独立版本。
+新导出资格默认使用1.5：`python3 tools/zhiyongli/qualify_results.py --help`查看参数；显式`--rules-version 1.4`保留历史资格。目标定义、局部可评及来源缺失处理见71号决定（历史引用缺件：`../research/ai-usage-assessment/71-goal-identification-and-evidence-policy-20261109.md`；不能作为现存验收证据）。旧冻结结果不自动改分，重新导入必须形成独立版本。
 
 ## 1. 当前范围
 
