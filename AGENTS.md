@@ -37,7 +37,7 @@ Termius 会话是否连接、终端是否有前台任务属于实时状态。先
 - 正式源码唯一分支为 `feature-zhiyongli`。候选可在 `codex/` 分支开发；必须先合入、提交推送并用 `git ls-remote`核对，再从干净提交构建。只改Worker时仅更新唯一Worker，绝不顺带部署未验收候选或主应用。
 - 唯一Worker `deploy-zhiyongli-worker-1`，Compose项目 `deploy`，宿主状态 `/data/zhiyongli/state/pmje24` 对应容器 `/state`。发布包在 `/data/zhiyongli/releases`，私有配置与备份在 `/data/zhiyongli/release-private`。不得换空状态卷、重置账簿或删除历史PMJE成绩。
 - AIHub主应用仍为0.2.30，来源提交 `bc86070fd8dc3fe3f5622bd065f2617d11050148`。主应用与Worker的完整Compose组合及env不同，不能混用；以运行容器标签、逐键有效配置和最新回执为准，不套用旧env文件名。
-- 12月23日已发布的是最小v116续跑提示修复，完整“初评—独立复核—裁定”候选仍未验收；两者不可混称。镜像、源码及回退以最新发布回执为准，健康不等于全部人员出分。
+- 12月24日已把独立v116首发归并并推送 `feature-zhiyongli`，从干净提交 `2d1fd9b50` 仅更新唯一Worker（`v116-feature-20261224`）；09:58核验账簿、历史报告和三个共享服务保持。发布范围是续跑与来源兼容修复，完整“初评—独立复核—裁定”候选仍未验收。准确镜像及本版回退以总览/回执为准，健康不等于全部人员出分。
 
 ## 应用构建与版本边界
 

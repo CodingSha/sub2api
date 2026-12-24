@@ -6,9 +6,9 @@
 
 - 智用力与AIHub共用主应用、PostgreSQL、Redis及主机；评审仅有一个Worker、一个模型槽。
 - 主应用0.2.30，源码 `bc86070fd8dc3fe3f5622bd065f2617d11050148`。模块v116不替换AIHub版本号。
-- 截至12月24日09:04核实，Worker为 `zhiyongli-worker:v116-stable-20261223`，准确镜像 `sha256:da52fe12e14daf19dab856a064bb98e9e266142bdd998a0bb96e7562c85b299b`，构建源码 `34ad1cb8f2d906870e2509305293bfd550f9b514`。Worker、主应用、PG、Redis healthy，Worker重启0次。
+- 12月24日09:49已从已推送的 `feature-zhiyongli` 干净提交 `2d1fd9b50769dabbded5610c135d816b7864046b` 仅更新唯一Worker至 `zhiyongli-worker:v116-feature-20261224`，准确镜像 `sha256:455189368556b064ea11c279b4f1d2cb98b49bdda2341ebfa15943b308dd4499`。09:58复验四个容器healthy，Worker重启0次，调度ready、无暂停及顶层错误。
 - 已发布v116是生产PMJE上的续跑开场修复；**不是**尚未完成真实验收的初评、独立复核、裁定候选全链。不能宣称评分更准、请求实测减少或所有人已出分。
-- 本轮统一分支发布的实际回执单列于[阶段梳理记录](ZHIYONGLI_PHASE_REVIEW_20261224.md)；未取得新回执前，不能把拟发布制品当作生产镜像。
+- 本轮覆盖三份源码：续跑入口及候选隔离护栏、续跑逐项保存提示、合法时间精度解析。其余运行文件继承12/23准确镜像，正式评分基础合同及规则原字节保持；不是把整个候选源码树部署生产。回执和保护核验见[阶段梳理记录](ZHIYONGLI_PHASE_REVIEW_20261224.md)。
 
 ## 有效业务合同
 
@@ -51,7 +51,7 @@
 3. 安全点要求智用力Worker没有正在运行的任务或模型进程，并取得唯一模型锁；不是要求共享Local全局空闲。保持有效env、挂载、资源及安全配置，保存前后账簿/报告摘要和受保护容器身份。
 4. 回退只恢复原准确Worker镜像和相同完整配置，不回滚数据库、公开成绩或状态卷。回退可启动验证与真正生产切回分别记录。
 
-原首发回执见[12/23记录](ZHIYONGLI_V116_STABLE_RELEASE_20261223.md)，原生产回退脚本 `/data/zhiyongli/release-private/v116-stable-20261223/rollback.py` 只适用于该版；后续发布必须使用对应版本回执，不运行历史start.py接手。
+本版准确回退镜像为12/23的 `sha256:da52fe12e14daf19dab856a064bb98e9e266142bdd998a0bb96e7562c85b299b`，专用脚本 `/data/zhiyongli/release-private/v116-feature-20261224/rollback.py`。已核对镜像、隔离导入和完整配置渲染，未实际在生产切回演练。原首发见[12/23记录](ZHIYONGLI_V116_STABLE_RELEASE_20261223.md)；该版旧rollback.py会回到更早版本，不用于本次回退，也不运行历史start.py接手。
 
 ## 排查与清理
 
