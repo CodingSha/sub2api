@@ -51,10 +51,10 @@
 3. 安全点要求智用力Worker没有正在运行的任务或模型进程，并取得唯一模型锁；不是要求共享Local全局空闲。保持有效env、挂载、资源及安全配置，保存前后账簿/报告摘要和受保护容器身份。
 4. 回退只恢复原准确Worker镜像和相同完整配置，不回滚数据库、公开成绩或状态卷。回退可启动验证与真正生产切回分别记录。
 
-本版准确回退镜像为12/23的 `sha256:da52fe12e14daf19dab856a064bb98e9e266142bdd998a0bb96e7562c85b299b`，专用脚本 `/data/zhiyongli/release-private/v116-feature-20261224/rollback.py`。已核对镜像、隔离导入和完整配置渲染，未实际在生产切回演练。原首发见[12/23记录](ZHIYONGLI_V116_STABLE_RELEASE_20261223.md)；该版旧rollback.py会回到更早版本，不用于本次回退，也不运行历史start.py接手。
+本版准确回退镜像为12/23的 `sha256:da52fe12e14daf19dab856a064bb98e9e266142bdd998a0bb96e7562c85b299b`，专用脚本 `/data/zhiyongli/release-private/v116-feature-20261224/rollback.py`。已核对镜像、隔离导入和完整配置渲染，未实际在生产切回演练。原首发见[12/23记录](ZHIYONGLI_HISTORY.md)；该版旧rollback.py会回到更早版本，不用于本次回退，也不运行历史start.py接手。
 
 ## 排查与清理
 
 先复用Termius保存的zhiyongli-production连接，按最新现场观察，不提取凭据或猜SSH别名。状态宿主根 `/data/zhiyongli/state/pmje24`；查preparation-queue及production-state实际指向，再查run-state、HTTP回执和历史attempts。不要把旧失败文件单独当当前结论。
 
-本机验证统一在指定SSD；sources、linux-state、全部请求账簿、失败现场、正式/候选结果及回退制品先保留。清理先盘点、引用和活动进程检查、预览，再按明确文件清单执行；不按日期或目录名删除。生产自动保留规则见[留存机制历史验收及约束](ZHIYONGLI_RETENTION_20261202.md)，本轮不手工清理生产数据。归档分类见[索引](ZHIYONGLI_DOCUMENT_INDEX.md)。
+本机验证统一在指定SSD；sources、linux-state、全部请求账簿、失败现场、正式/候选结果及回退制品保留。每轮结束将有效结论和未解问题写回现有入口，及时删除已被替代且无依赖的说明与临时产物；先核对Git原文、引用和活动进程，再预览、按清单删除及核验，不按日期或目录名删除。10份历史规则展示/来源依赖仍保留，不破坏历史报告。生产自动保留另遵守[正式锁与引用约束](ZHIYONGLI_HISTORY.md#生产自动留存约束)，本轮不手工清理生产数据。文档分层与清理清单见[索引](ZHIYONGLI_DOCUMENT_INDEX.md)。

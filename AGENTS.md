@@ -70,7 +70,7 @@ Termius 会话是否连接、终端是否有前台任务属于实时状态。先
 
 ## 状态含义与排查入口
 
-- 2026-12-03 09:39实查：11/30周第三轮105账户，49零来源完成、56有来源需处理。默认执行快照漏带`plan`运行源码，恢复另遇`execution-policy.json`冲突；同日已发布修复并为56人登记恢复；用户后续要求即时处理，13:48按单次56人第三轮白天许可启动。详见[12月3日修复原因](docs/ZHIYONGLI_RUNTIME_FIX_20261203.md)及[发布与恢复回执](docs/ZHIYONGLI_UPGRADE_RELEASE_20261203.md)。旧失败目录、错误和累计账簿保留，核对后续新attempt与恢复登记判断是否发生新故障，不重复授权或重置预算。
+- 旧失败目录、错误和累计账簿保留，须结合最新队列、恢复登记及新attempt判断当前故障；历次修复见[必要历史](docs/ZHIYONGLI_HISTORY.md)，不重复授权或重置预算。
 - 12/2五人收尾修复位于`/state/repairs/finish-20261202/<user_id>/`，`finish-replay.json`绑定真实Pi收尾调用、原判断及原累计100次，新模型请求0。原`run-state.json`仍保留历史失败状态；当前准备完成以队列、`production-state.json`指向的修复目录和验签报告共同核对，不能单凭旧`budget_exhausted`判为当前失败。旧错误已归档至该修复根目录的`acceptance/<user_id>/`，未删除历史证据。
 - 新观察入口按范围版本筛选队列；`participants_at_cutover`是切换时账户数103，实时账户名单以当次实际调度为准。`new_scope_account_period_entries`是新范围账户/周期队列项，`completed_round_distribution`按已完成准备轮次统计，均不是用户任务数或正式总分人数。旧`participants/completed`仅保留为历史快照。
 - `requests` 是评审模型请求发出次数，不是员工原始请求数或任务数，也不单凭此数判断全部请求成功。
@@ -81,7 +81,7 @@ Termius 会话是否连接、终端是否有前台任务属于实时状态。先
 
 ## 接手资料与历史边界
 
-先读 [工作时段切换记录](docs/ZHIYONGLI_WORKTIME_CUTOVER_20261201.md) 和 [生产发布记录](docs/ZHIYONGLI_PRODUCTION_RELEASE_20261201.md)。[12月1日交接清单](docs/ZHIYONGLI_DSH_HANDOFF_20261201.md)保存旧补跑历史，T0已完成，旧102人白天任务不再接续。后者虽然沿用 DSH 文件名，也适用于其他 Codex/Agent 接手。
+先读[当前总览](docs/ZHIYONGLI_CURRENT.md)，需历史细节再查[必要历史与Git原文](docs/ZHIYONGLI_HISTORY.md)。旧102人白天任务不再接续，历史许可不自动延续。
 
 [11月30日发布就绪审查](docs/ZHIYONGLI_RELEASE_READINESS_20261130.md) 保存本地32项验收和容量证据，其中“尚未上线”“周二首轮”等是当时历史状态。更早手册中的旧权重、80次额度、22:00窗口、日评分及仅限本地阶段，也不能覆盖后续用户确认和当前有效实现。
 
@@ -89,8 +89,10 @@ Termius 会话是否连接、终端是否有前台任务属于实时状态。先
 
 进度、单次授权和交接待办写入对应执行记录；主机入口、部署布局、固定业务配置或调度规则发生正式变更时，同步维护本文件，避免新会话重复猜测。
 
+每轮结束及时清理已被替代的草稿、重复过程说明及无依赖的临时产物：先把有效决策、未解问题和必要证据入口写回现有文档，核实Git原文、运行/构建/历史展示/规则来源依赖与活动进程，再按清单预览、删除和核验。不要只加“历史”标记永久堆放，也不另复制一套全文；仍有依赖的旧规则、账簿、检查点、来源、成绩和回退制品不能当垃圾删。详细分层见[文档与产物索引](docs/ZHIYONGLI_DOCUMENT_INDEX.md)。
+
 ## 评审方案扩展（2026-12-02）
 
-本轮新增可替换方案入口，默认PMJE配置保持。方案维度数量由作者声明，页面动态展示，不限制为四维。规范见[方案包接入规范](docs/ZHIYONGLI_PLAN_CONTRACT.md)，实现位于`tools/zhiyongli/plan/`、`rebuild/plan_agent.py`和Go的`process_plan*.go`；作者Skill在`skills/zhiyongli-review-plan/`。开发验收与交付索引见[本地验收记录](docs/ZHIYONGLI_PLAN_ACCEPTANCE_20261202.md)，后续生产发布状态另以实际发布记录为准。
+已有可替换方案入口，默认PMJE配置保持。方案维度数量由作者声明，页面动态展示，不限制为四维。规范见[方案包接入规范](docs/ZHIYONGLI_PLAN_CONTRACT.md)，实现位于`tools/zhiyongli/plan/`、`rebuild/plan_agent.py`和Go的`process_plan*.go`；作者Skill在`skills/zhiyongli-review-plan/`。历史本地验收不能替代生产发布回执。
 
 应用与Worker使用同一只读方案登记目录。只有显式配置`ZHIYONGLI_REVIEW_PLAN`、`ZHIYONGLI_PLAN_EFFECTIVE_WEEK`及`ZHIYONGLI_PLAN_REGISTRY`才选择新自动周期方案；旧作业继续使用原规则，不能改绑检查点。方案包不执行任意脚本；超出内置计算能力的算法须登记适配后验收。分层能力已发布，当前未启用其他方案；不得从新增入口推导切换正式评分方案或重启生产的授权。

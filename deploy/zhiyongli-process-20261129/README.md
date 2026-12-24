@@ -51,4 +51,4 @@ python publications.py apply-rollback --dsn-file /private/admin.dsn --input /pri
 
 ## 证据与交付
 
-完整审查、整批验收和实际风险见`docs/ZHIYONGLI_PRODUCTION_READINESS_20261129.md`。本地模型调用经过已授权AIHub固定模型；本地资源和来源夹具的耗时不代表生产磁盘实测，应以首个正式周期的截止时间对账。
+当时的完整审查、整批验收和实际风险按[历史摘要与Git原文](../../docs/ZHIYONGLI_HISTORY.md)追溯；本模板不是当前发布入口。本地资源和来源夹具的耗时不代表生产磁盘实测，应以正式周期的截止时间对账。

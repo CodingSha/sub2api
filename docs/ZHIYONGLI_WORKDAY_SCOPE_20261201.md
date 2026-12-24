@@ -1,6 +1,6 @@
 # 智用力工作日取数与周交付口径
 
-> 2026-12-01 16:03已生产生效，实施及清理回执见[切换记录](ZHIYONGLI_WORKTIME_CUTOVER_20261201.md)。下文“尚未部署”等描述为确认需求时的历史状态；2026/2027官方日历及跨年运行时验证均已完成。
+> 2026-12-01 16:03已生产生效，实施与回执追溯见[历史摘要](ZHIYONGLI_HISTORY.md)。2026/2027官方日历及跨年运行时验证均已完成；本文件是有效业务合同，不是重新切换生产的指令。
 
 状态：2026-12-01 16:03已实施并生产生效，范围版本 `process-worktime-20261201.1`、调度v4；后续版本保持该合同。本文件覆盖旧自然日取数、固定周一启动和下周一09:00交付口径。
 
@@ -45,4 +45,4 @@
 - 准备与执行：`tools/zhiyongli/rebuild/preparation_cadence.py`、`production_worker.py`、`execution_window.py`。
 - 正式队列及日历：`backend/internal/zhiyongli/process_schedule.go`、`schedule.go`、`workday_scope.go`、`workday-registry.json`。
 
-当前交接任务见 [交接清单](ZHIYONGLI_DSH_HANDOFF_20261201.md) T0；旧范围生产发布与运行快照见 [生产记录](ZHIYONGLI_PRODUCTION_RELEASE_20261201.md)。
+当前交接任务见[总览](ZHIYONGLI_CURRENT.md)；旧范围切换、失败和授权的原文按[历史摘要](ZHIYONGLI_HISTORY.md)所列固定Git提交追溯，不恢复旧白天补跑。
